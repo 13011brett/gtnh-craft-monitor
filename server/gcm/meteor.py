@@ -18,7 +18,7 @@ import copy
 import threading
 import time
 
-from gcm import store
+from gcm import store, webhooks
 
 SETTINGS_KEY = "meteor_config"
 
@@ -28,6 +28,9 @@ PICKUP_TIMEOUT_SECONDS = 120
 RESULT_TIMEOUT_SECONDS = 600
 COMMAND_SHOWN_SECONDS = 1800
 EVENTS_KEPT = 200
+# Events older than this when they arrive (a computer catching up after
+# being offline) go to the log but not to the webhooks.
+NOTIFY_WITHIN_SECONDS = 120
 
 MAX_TYPES = 80  # every meteor in the pack (about 55 in 2.9) and room for more
 MAX_MATERIALS = 32
@@ -311,6 +314,23 @@ def forget_config(by):
 
 # ---------------------------------------------------------------- reports
 
+def _notify(text):
+    """The computer's events worth a webhook (gcm/webhooks.py, "meteors"):
+    a summon, a meteor mined out, stuck, an error. Landing and idle aren't
+    posted: one meteor shouldn't be four messages."""
+    text = text[:300]
+    if text.startswith("REQUESTED: "):
+        what = text[len("REQUESTED: "):]
+        what = what[len("pulsed "):] if what.startswith("pulsed ") else what
+        webhooks.meteor_event("Meteor summoned", f"{what} is on its way.", "good")
+    elif text.startswith("COOLDOWN: "):
+        webhooks.meteor_event("Meteor done", text[len("COOLDOWN: "):], "good")
+    elif text.startswith("STUCK: "):
+        webhooks.meteor_event("Meteor controller stuck", text[len("STUCK: "):], "bad")
+    elif text.startswith(("error", "can't summon")):
+        webhooks.meteor_event("Meteor controller problem", text, "warn")
+
+
 def _event(text, at=None):
     with _lock:
         _events.append({"at": at or time.time(), "text": text[:300]})
@@ -379,6 +399,8 @@ def report(payload):
         if isinstance(e, dict) and isinstance(e.get("text"), str):
             ago = _number(e.get("ago")) or 0
             _event(e["text"], now - max(0, ago))
+            if ago <= NOTIFY_WITHIN_SECONDS:
+                _notify(e["text"])
 
     with _lock:
         for done in (payload.get("done") or [])[:50]:

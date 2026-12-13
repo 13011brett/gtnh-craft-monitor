@@ -93,6 +93,24 @@ WEBHOOK_EVENTS = {e.strip() for e in os.environ.get("WEBHOOK_EVENTS", "crafts,au
 WEBHOOK_HOSTS = {h.strip().lower() for h in os.environ.get("WEBHOOK_HOSTS", "").split(",") if h.strip()}
 PUBLIC_URL = os.environ.get("PUBLIC_URL", "").strip().rstrip("/")
 
+# This fork (gcm/serverwatch.py): the game server's world backups, a folder
+# of zips mounted read-only into the container (ServerUtilities writes them
+# to the server's backups/). Unset, the page shows no backup status.
+# SERVER_BACKUP_EVERY is how often they're made (ServerUtilities'
+# backup_timer, e.g. 30m, 1h): more than twice that without a new one
+# counts as overdue.
+SERVER_BACKUPS_DIR = os.environ.get("SERVER_BACKUPS_DIR", "").strip()
+
+
+def _duration(text, default):
+    m = re.fullmatch(r"\s*(\d+)\s*([smhd]?)\s*", text or "")
+    if not m:
+        return default
+    return int(m.group(1)) * {"": 3600, "s": 1, "m": 60, "h": 3600, "d": 86400}[m.group(2)]
+
+
+SERVER_BACKUP_EVERY = _duration(os.environ.get("SERVER_BACKUP_EVERY"), 1800)
+
 # Keep-in-stock targets (gcm/stock.py): auto-crafts only start while more
 # than this many crafting CPUs are idle, leaving those for requests made
 # by hand; and a target whose auto-craft failed waits this long before

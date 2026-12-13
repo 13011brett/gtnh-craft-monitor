@@ -3989,3 +3989,13 @@ button.recipe-search-open .ui-icon { width:18px; height:18px; }
   box-sizing: border-box;
   margin: 0;
 }
+
+/* This fork: the last world backup in the header (static/js/server-backup.js) */
+.server-backup {
+  align-self: center;
+  font-size: 0.8em;
+  color: var(--muted);
+  white-space: nowrap;
+  margin-right: 4px;
+}
+.server-backup-overdue { color: var(--stale); font-weight: 600; }

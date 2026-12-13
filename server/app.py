@@ -40,7 +40,7 @@ import os
 import sys
 
 from gcm import (auth, backup, config, create_app, db, eta_report, gamedata_index, recipe_index, recipes, retention,
-                 store)
+                 serverwatch, store)
 
 
 def _cli_create_admin(display_name):
@@ -116,6 +116,7 @@ if __name__ == "__main__":
     logging.getLogger("waitress.queue").setLevel(logging.ERROR)
     _log_setup_status(logging.getLogger("gcm"))
     retention.start()
+    serverwatch.start()
     port = int(os.environ.get("PORT", "8420"))
     # Single process on purpose: crafts, network scans, and craft/cancel
     # requests are held in module-level memory (gcm/state.py), so multiple

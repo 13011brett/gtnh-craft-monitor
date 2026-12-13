@@ -43,6 +43,7 @@
         <button type="submit" class="notif-btn" id="authBtn">Sign in</button>
       </form>
       <div class="header-tools">
+        <span class="server-backup" id="serverBackup" hidden></span>
         <button class="notif-btn recipe-search-open" id="recipeBookButton" data-action="recipe-search-open" aria-label="Recipe book" aria-haspopup="dialog" aria-controls="recipeSearchModal" aria-expanded="false" title="Search all items and recipes">
           <svg class="ui-icon" viewBox="0 0 20 20" aria-hidden="true"><path d="M10 4C7 2 4 2 2 3v13c3-1 5-1 8 1 3-2 5-2 8-1V3c-2-1-5-1-8 1zm0 0v13" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg>
           <span>Recipes</span>
@@ -729,6 +730,10 @@
           <span>A pinned craft finishes or stops</span></label>
         <label class="agent-setting"><input type="checkbox" id="webhookEventAutocraft" data-event="autocraft">
           <span>A keep-in-stock auto-craft fails</span></label>
+        <label class="agent-setting"><input type="checkbox" id="webhookEventMeteors" data-event="meteors">
+          <span>Meteors: one summoned or mined out, the controller stuck or failing, its computer offline or back</span></label>
+        <label class="agent-setting"><input type="checkbox" id="webhookEventBackups" data-event="backups">
+          <span>World backups overdue, or back</span></label>
         <label class="agent-setting"><input type="checkbox" id="webhookEventStock" data-event="stock">
           <span>A low-stock alert fires
             <span class="agent-line">Alerts are each user's own; this posts once per item, without saying whose.</span></span></label>

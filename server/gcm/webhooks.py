@@ -9,6 +9,10 @@ Slack-style incoming webhooks show as is. The events:
     autocraft   a keep-in-stock target's auto-craft failed
     stock       a low-stock alert fired (off by default: alerts are
                 each user's own, and a channel is shared)
+    meteors     this fork's meteor controller: a meteor summoned or mined
+                out, stuck, an error, the computer offline or back
+    backups     this fork: the game server's world backups are overdue,
+                or back
 
 Like Web Push, sending happens on one background thread, so a slow
 webhook never holds up the game's POST that noticed the event."""
@@ -26,7 +30,7 @@ from gcm import config, icons, mctext, store
 
 log = logging.getLogger(__name__)
 
-EVENTS = ("crafts", "autocraft", "stock")
+EVENTS = ("crafts", "autocraft", "stock", "meteors", "backups")
 SEND_TIMEOUT_SECONDS = 10
 MAX_URLS = 10
 MAX_URL_LENGTH = 2048
@@ -177,6 +181,18 @@ def autocraft_failed(label, icon, reason, item):
 def stock_low(text, icon, item):
     if enabled("stock"):
         _put(event("stock", "Low stock", text, "warn", icon, item))
+
+
+def meteor_event(title, body, tone):
+    if enabled("meteors"):
+        ev = event("meteors", title, body, tone)
+        ev["url"] = _absolute("/meteors")
+        _put(ev)
+
+
+def backup_event(title, body, tone):
+    if enabled("backups"):
+        _put(event("backups", title, body, tone))
 
 
 def _put(ev):

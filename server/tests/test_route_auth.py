@@ -17,7 +17,7 @@ VIEWER_ENDPOINTS = {
     "crafts.crafts_job_get",  # one of those jobs, or its history row, for a link to it
     "power.power_get",
     "stock.stock_rules_get",
-    "meteor.meteor_get",  # the meteor controller's status and config
+    "meteor.meteor_get", "serverwatch.server_backup_get",  # the meteor controller's status and config
     "power.power_chart_png",
     "network.network_get",
     "network.network_changes_get",

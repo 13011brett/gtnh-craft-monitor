@@ -1,0 +1,87 @@
+"""This fork: the last world backup and the meteor/backup webhooks
+(gcm/serverwatch.py, gcm/meteor.py)."""
+
+import os
+import time
+
+from gcm import config, meteor, serverwatch
+
+
+def _zip(folder, name, age, size=10):
+    path = folder / name
+    path.write_bytes(b"x" * size)
+    t = time.time() - age
+    os.utime(path, (t, t))
+
+
+def test_no_folder_means_no_status(client, monkeypatch):
+    monkeypatch.setattr(config, "SERVER_BACKUPS_DIR", "")
+    assert client.get("/api/server/backup").get_json() == {"configured": False}
+
+
+def test_newest_backup(client, monkeypatch, tmp_path):
+    monkeypatch.setattr(config, "SERVER_BACKUPS_DIR", str(tmp_path))
+    monkeypatch.setattr(config, "SERVER_BACKUP_EVERY", 1800)
+    _zip(tmp_path, "2026-12-12-20-32-37.zip", 3600, 5)
+    _zip(tmp_path, "2026-12-12-21-02-38.zip", 600, 7)
+    (tmp_path / "notes.txt").write_text("not a backup")
+    data = client.get("/api/server/backup").get_json()
+    assert data["configured"] and data["name"] == "2026-12-12-21-02-38.zip"
+    assert data["count"] == 2 and data["bytes"] == 7 and data["total_bytes"] == 12
+    assert 590 < data["age_seconds"] < 700 and data["overdue"] is False
+
+
+def test_overdue_and_back_post_once(monkeypatch, tmp_path, webhook_events):
+    monkeypatch.setattr(config, "SERVER_BACKUPS_DIR", str(tmp_path))
+    monkeypatch.setattr(config, "SERVER_BACKUP_EVERY", 1800)
+    serverwatch.reset()
+    _zip(tmp_path, "old.zip", 10000)
+    serverwatch.check()          # first look: noted, not posted
+    serverwatch.check()
+    assert webhook_events == []
+    serverwatch.reset()
+    _zip(tmp_path, "old.zip", 100)
+    serverwatch.check()
+    _zip(tmp_path, "old.zip", 10000)
+    serverwatch.check()
+    serverwatch.check()
+    assert [e["title"] for e in webhook_events] == ["World backups overdue"]
+    _zip(tmp_path, "new.zip", 5)
+    serverwatch.check()
+    assert [e["title"] for e in webhook_events][-1] == "World backups are back"
+
+
+def test_meteor_offline_and_back(monkeypatch, webhook_events):
+    monkeypatch.setattr(config, "SERVER_BACKUPS_DIR", "")
+    serverwatch.reset()
+    serverwatch.check()          # never reported: nothing
+    assert webhook_events == []
+    meteor.report({"state": "IDLE", "rev": 0})
+    serverwatch.check()
+    later = time.time() + meteor.OFFLINE_AFTER_SECONDS + 5
+    serverwatch.check(later)
+    meteor.report({"state": "IDLE", "rev": 0})
+    serverwatch.check()
+    assert [e["title"] for e in webhook_events] == ["Meteor computer offline", "Meteor computer back"]
+
+
+def test_meteor_events_reach_the_webhook(client, api_headers, webhook_events):
+    events = [
+        {"ago": 1, "text": "REQUESTED: pulsed Tiberium"},
+        {"ago": 1, "text": "MINING: Tiberium landed after 0:05 (LP drop)"},
+        {"ago": 1, "text": "COOLDOWN: Tiberium: mined out, ~900 ore"},
+        {"ago": 1, "text": "STUCK: Tiberium requested 1:00:00 ago"},
+        {"ago": 1, "text": "can't summon Tungsten: no export bus"},
+        {"ago": 1, "text": "IDLE: idle - nothing due"},
+        {"ago": 3600, "text": "REQUESTED: pulsed Old one"},
+    ]
+    client.post("/api/meteor/report", json={"state": "IDLE", "rev": 0, "events": events}, headers=api_headers)
+    got = [(e["event"], e["title"], e["tone"]) for e in webhook_events]
+    assert got == [
+        ("meteors", "Meteor summoned", "good"),
+        ("meteors", "Meteor done", "good"),
+        ("meteors", "Meteor controller stuck", "bad"),
+        ("meteors", "Meteor controller problem", "warn"),
+    ]
+    assert webhook_events[0]["body"] == "Tiberium is on its way."
+    assert webhook_events[0]["url"].endswith("/meteors")
