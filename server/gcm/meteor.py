@@ -29,7 +29,7 @@ RESULT_TIMEOUT_SECONDS = 600
 COMMAND_SHOWN_SECONDS = 1800
 EVENTS_KEPT = 200
 
-MAX_TYPES = 16
+MAX_TYPES = 80  # every meteor in the pack (about 55 in 2.9) and room for more
 MAX_MATERIALS = 32
 MAX_TEXT = 64
 

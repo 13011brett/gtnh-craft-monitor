@@ -123,3 +123,22 @@ def test_mcp_meteor_tools(client, api_headers):
     assert is_error and "unknown field" in answer
     answer, is_error = tools._run("meteor_command", {"action": "summon", "type": "Tiberium"}, op)
     assert not is_error and answer["queued"]
+
+
+def test_mcp_adds_many_types_in_one_revision(client, api_headers):
+    from gcm.mcp import tools
+
+    report(client, api_headers, config={"types": TYPES})
+    op = {"id": "op", "display_name": "op", "role": "operator"}
+    new = [{"name": f"Pack meteor {n}", "meteor": f"M{n}", "enabled": False, "color": 0, "kind": "filler",
+            "cost": 500000, "focus": "Melon", "site": ["Copper"]} for n in range(50)]
+    new.append({"name": "Tiberium", "meteor": "NaquadahPure", "enabled": False, "color": 0, "kind": "filler",
+                "cost": 1, "focus": "x"})
+    answer, is_error = tools._run("meteor_add_types", {"types": new}, op)
+    assert not is_error, answer
+    assert len(answer["added"]) == 50 and answer["already_there"] == ["Tiberium"]
+    stored = meteor.stored()
+    assert stored["rev"] == 2 and len(stored["config"]["types"]) == len(TYPES) + 50
+    assert stored["config"]["types"][0]["cost"] != 1  # the existing Tiberium is untouched
+    answer, is_error = tools._run("meteor_add_types", {"types": [{"name": "Bad", "bogus": 1}]}, op)
+    assert is_error and "unknown fields" in answer

@@ -65,6 +65,7 @@ const SETTINGS_FORM = [
 let data = null;
 let editing = null;      // {index} of the type in the editor; index -1 = a new one
 let settingsOpen = false;
+let showOff = false;     // switched-off types listed (there can be dozens: every meteor in the pack)
 
 function config() {
   return data && data.config ? data.config.config : null;
@@ -145,10 +146,12 @@ function renderTypes() {
   if (!types.length) return '<div class="empty">No meteor types yet.</div>';
   const op = isOperator() && cfg;
   const single = cfg && cfg.bus && cfg.bus.mode === 'single';
+  const offCount = types.filter(t => t.enabled === false).length;
   const rows = types.map((t, i) => {
     const l = live.get(t.name) || {};
     const current = data.status && data.status.current === t.name;
     const off = t.enabled === false;
+    if (off && !showOff) return '';
     let stock;
     if (t.kind === 'filler') stock = 'filler (once all products are stocked)';
     else if (t.kind === 'every') stock = `every ${t.every} rounds${l.every_left != null ? ` &middot; ${Math.max(0, l.every_left)} to go` : ''}`;
@@ -178,7 +181,11 @@ function renderTypes() {
       ${btns ? `<div class="range-buttons meteor-buttons">${btns}</div>` : ''}
     </div>`;
   });
-  return rows.join('');
+  const toggle = offCount
+    ? `<div class="range-buttons meteor-buttons">${button('meteor-show-off',
+      showOff ? `Hide the ${offCount} switched-off types` : `Show ${offCount} switched-off types`)}</div>`
+    : '';
+  return rows.join('') + toggle;
 }
 
 function renderLog() {
@@ -392,6 +399,7 @@ export function setupMeteorActions() {
     },
     'meteor-edit': (el) => openEditor(Number(el.dataset.index)),
     'meteor-add-type': () => openEditor(-1),
+    'meteor-show-off': () => { showOff = !showOff; render(); },
     'meteor-edit-close': closeEditor,
     'meteor-edit-submit': submitEditor,
     'meteor-edit-delete': deleteType,

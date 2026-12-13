@@ -1589,6 +1589,36 @@ def meteor_update_type_tool(user, args):
     return {"config_revision": entry["rev"], "note": "Applies on the meteor computer once no meteor is in flight."}
 
 
+def meteor_add_types_tool(user, args):
+    _require_operator(user, "change the meteor config")
+    new = args.get("types")
+    if not isinstance(new, list) or not new or not all(isinstance(t, dict) for t in new):
+        raise ToolError("types must be a list of meteor type objects")
+    current = meteor.stored()
+    if not current:
+        raise ToolError("No meteor config on the site yet: the meteor computer seeds it on its first report.")
+    config = json.loads(json.dumps(current["config"]))
+    have = {t["name"] for t in config["types"]}
+    added, skipped = [], []
+    for t in new:
+        unknown = set(t) - set(meteor.TYPE_FIELDS)
+        if unknown:
+            raise ToolError(f"unknown fields {', '.join(sorted(unknown))}; fields: {', '.join(sorted(meteor.TYPE_FIELDS))}")
+        if t.get("name") in have:
+            skipped.append(t.get("name"))
+            continue
+        config["types"].append(t)
+        have.add(t.get("name"))
+        added.append(t.get("name"))
+    if not added:
+        return {"added": [], "already_there": skipped}
+    entry, error = meteor.save_config(config, user.get("display_name"), current["rev"])
+    if error:
+        raise ToolError(error)
+    return {"config_revision": entry["rev"], "added": added, "already_there": skipped,
+            "note": "Applies on the meteor computer once no meteor is in flight."}
+
+
 READ_ONLY = {"readOnlyHint": True, "destructiveHint": False, "idempotentHint": True, "openWorldHint": False}
 # Changes only this server's settings (your own alerts).
 CHANGES = {"readOnlyHint": False, "destructiveHint": False, "idempotentHint": True, "openWorldHint": False}
@@ -2020,6 +2050,22 @@ TOOLS = [
         "annotations": GAME_CHANGES,
         "operator": True,
         "handler": meteor_update_type_tool,
+    },
+    {
+        "name": "meteor_add_types",
+        "title": "Add meteor types",
+        "description": (
+            "Adds several meteor types to the site's meteor config in one revision; names already "
+            "there are skipped. Each type has the fields the meteors tool's config shows (name, meteor, "
+            "enabled, color, kind, cost, focus, site, ...). Add them with enabled=false unless the user "
+            "asks otherwise. Confirm with the user first."
+        ),
+        "inputSchema": _schema({
+            "types": {"type": "array", "items": {"type": "object"}, "description": "The new types."},
+        }, ["types"]),
+        "annotations": GAME_CHANGES,
+        "operator": True,
+        "handler": meteor_add_types_tool,
     },
 ]
 
