@@ -23,7 +23,7 @@ CHECK_SECONDS = 60
 OVERDUE_SLACK_SECONDS = 600
 
 _thread = None
-_state = {"backup_overdue": None, "meteor_online": None}
+_state = {"backup_overdue": None, "meteor_online": None, "backup_seen": None, "backup_pending": None}
 
 
 def backup_status(now=None):
@@ -89,6 +89,7 @@ def check(now=None):
                                       f"New world backup {status['name']} ({status['bytes'] / 1024**3:.2f} GB).",
                                       "good")
         _state["backup_overdue"] = overdue
+        _new_backup(status)
 
     online = meteor.online(now)
     before = _state["meteor_online"]
@@ -105,8 +106,33 @@ def check(now=None):
         _state["meteor_online"] = online
 
 
+def _new_backup(status):
+    """A post for each new backup ("backup_done"), once it's finished: a
+    zip is written over a minute or more, so a new one is posted when its
+    size hasn't changed since the check before. The backup that's newest
+    when this server starts isn't posted."""
+    name = status.get("name")
+    if not name:
+        return
+    if _state["backup_seen"] is None:
+        _state["backup_seen"] = name
+        return
+    if name == _state["backup_seen"]:
+        return
+    pending = _state["backup_pending"]
+    if pending and pending[0] == name and pending[1] == status["bytes"]:
+        _state["backup_seen"], _state["backup_pending"] = name, None
+        webhooks.backup_done_event(
+            "World backup done",
+            f"{name} ({status['bytes'] / 1024**3:.2f} GB). {status['count']} kept, "
+            f"{status['total_bytes'] / 1024**3:.1f} GB in all.",
+        )
+    else:
+        _state["backup_pending"] = (name, status["bytes"])
+
+
 def reset():
-    _state.update(backup_overdue=None, meteor_online=None)
+    _state.update(backup_overdue=None, meteor_online=None, backup_seen=None, backup_pending=None)
 
 
 def _run():

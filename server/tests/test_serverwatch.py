@@ -85,3 +85,20 @@ def test_meteor_events_reach_the_webhook(client, api_headers, webhook_events):
     ]
     assert webhook_events[0]["body"] == "Tiberium is on its way."
     assert webhook_events[0]["url"].endswith("/meteors")
+
+
+def test_each_new_backup_posts_once_finished(monkeypatch, tmp_path, webhook_events):
+    monkeypatch.setattr(config, "SERVER_BACKUPS_DIR", str(tmp_path))
+    monkeypatch.setattr(config, "SERVER_BACKUP_EVERY", 1800)
+    serverwatch.reset()
+    _zip(tmp_path, "a.zip", 900)
+    serverwatch.check()          # newest at start: not posted
+    _zip(tmp_path, "b.zip", 1, 5)
+    serverwatch.check()          # still being written?
+    _zip(tmp_path, "b.zip", 1, 9)
+    serverwatch.check()          # it grew: wait
+    assert webhook_events == []
+    serverwatch.check()          # same size: done
+    serverwatch.check()
+    assert [(e["event"], e["title"]) for e in webhook_events] == [("backup_done", "World backup done")]
+    assert webhook_events[0]["body"].startswith("b.zip")

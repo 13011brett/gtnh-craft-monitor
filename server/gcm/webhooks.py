@@ -13,6 +13,7 @@ Slack-style incoming webhooks show as is. The events:
                 out, stuck, an error, the computer offline or back
     backups     this fork: the game server's world backups are overdue,
                 or back
+    backup_done this fork: each new world backup, once it's written
 
 Like Web Push, sending happens on one background thread, so a slow
 webhook never holds up the game's POST that noticed the event."""
@@ -30,7 +31,7 @@ from gcm import config, icons, mctext, store
 
 log = logging.getLogger(__name__)
 
-EVENTS = ("crafts", "autocraft", "stock", "meteors", "backups")
+EVENTS = ("crafts", "autocraft", "stock", "meteors", "backups", "backup_done")
 SEND_TIMEOUT_SECONDS = 10
 MAX_URLS = 10
 MAX_URL_LENGTH = 2048
@@ -193,6 +194,11 @@ def meteor_event(title, body, tone):
 def backup_event(title, body, tone):
     if enabled("backups"):
         _put(event("backups", title, body, tone))
+
+
+def backup_done_event(title, body):
+    if enabled("backup_done"):
+        _put(event("backup_done", title, body, "good"))
 
 
 def _put(ev):
