@@ -28,6 +28,7 @@
       <button class="tab-btn active" id="tabBtnCrafts" data-action="switch-tab" data-tab="crafts">Crafts</button>
       <button class="tab-btn" id="tabBtnPower" data-action="switch-tab" data-tab="power">Power<span class="tab-fill" id="tabFillPower"></span></button>
       <button class="tab-btn" id="tabBtnNetwork" data-action="switch-tab" data-tab="network">Network</button>
+      <button class="tab-btn" id="tabBtnMeteors" data-action="switch-tab" data-tab="meteors">Meteors</button>
     </div>
     <div class="top-bar-right">
       <!-- A real form with a username/password pair, so password managers
@@ -185,6 +186,12 @@
     <div class="empty" id="powerEmpty" style="display:none;">No power readings in this range.</div>
   </div>
 
+  <div id="meteorsTab" style="display:none;">
+    <div id="meteorStatus" class="meteor-status">Waiting for data&hellip;</div>
+    <div id="meteorTypes" class="meteor-types"></div>
+    <div id="meteorLog" class="meteor-log"></div>
+  </div>
+
   <div id="networkTab" style="display:none;">
     <!-- First, so it stacks with any page-wide notice above the tabs. -->
     <div class="gamedata-note" id="networkTerminalNote" hidden>
@@ -278,6 +285,39 @@
         <button class="modal-btn secondary" data-action="close-craft-request">Cancel</button>
         <button class="modal-btn secondary" id="craftRequestBatchBtn" data-action="craft-add-to-batch" hidden title="Request it later with other items, planned together">Add to batch</button>
         <button class="modal-btn primary" id="craftRequestSubmitBtn" data-action="submit-craft-request">Request</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="meteorEditModal" class="modal-overlay" style="display:none;">
+    <div class="modal-box meteor-form-box">
+      <div class="modal-header">
+        <div class="modal-item-name" id="meteorEditTitle">Meteor type</div>
+      </div>
+      <div class="modal-note">Saved here, the meteor computer picks it up within seconds and switches to it once no meteor is in flight.</div>
+      <div id="meteorEditFields" class="meteor-fields"></div>
+      <div id="meteorEditError" class="modal-error" style="display:none;"></div>
+      <div class="modal-buttons">
+        <button class="modal-btn secondary" id="meteorEditDelete" data-action="meteor-edit-delete">Delete</button>
+        <button class="modal-btn secondary" data-action="meteor-edit-close">Cancel</button>
+        <button class="modal-btn" data-action="meteor-edit-submit">Save</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="meteorSettingsModal" class="modal-overlay" style="display:none;">
+    <div class="modal-box meteor-form-box">
+      <div class="modal-header">
+        <div class="modal-item-name">Meteor settings</div>
+      </div>
+      <div class="modal-note">Hardware (adapters, sides, the ritual) stays in the computer's meteor.cfg.</div>
+      <div id="meteorSettingsFields" class="meteor-fields"></div>
+      <div id="meteorSettingsError" class="modal-error" style="display:none;"></div>
+      <div class="modal-buttons">
+        <button class="modal-btn secondary" data-action="meteor-cmd" data-cmd="use_local_config"
+          title="Drop this config: the computer goes back to meteor.cfg, which seeds the site again">Use meteor.cfg</button>
+        <button class="modal-btn secondary" data-action="meteor-settings-close">Cancel</button>
+        <button class="modal-btn" data-action="meteor-settings-submit">Save</button>
       </div>
     </div>
   </div>

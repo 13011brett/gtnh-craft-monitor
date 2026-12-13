@@ -12,6 +12,7 @@ import {
 } from './history.js';
 import { hideIngredientsModal, ingredientsCpu, openIngredientsModal } from './ingredients.js';
 import { clearJobLink, readJobLinkFromUrl } from './job-link.js';
+import { fetchMeteors } from './meteor.js';
 import { fetchNetwork, fetchNetworkPins, tickNetworkSourceLine } from './network.js';
 import { setPageView } from './page-title.js';
 import { fetchPower, powerMachineFromUrl, powerPath, tickPowerSourceLine } from './power.js';
@@ -26,11 +27,13 @@ let powerTickInterval = null;
 let networkInterval = null;
 let networkTickInterval = null;
 let craftRequestsInterval = null;
+let meteorInterval = null;
 
-const TAB_NAMES = { crafts: 'Crafts', power: 'Power', network: 'Network' };
+const TAB_NAMES = { crafts: 'Crafts', power: 'Power', network: 'Network', meteors: 'Meteors' };
 
 export function pathToTab(path) {
   if (path === '/power') return 'power';
+  if (path === '/meteors') return 'meteors';
   if (path === '/recipes' || path === '/network' || path.startsWith(NETWORK_ITEM_PATH_PREFIX)) return 'network';
   return 'crafts';  // '/', '/crafts', or anything unrecognized
 }
@@ -38,6 +41,7 @@ export function pathToTab(path) {
 function tabToPath(tab) {
   if (tab === 'power') return powerPath();
   if (tab === 'network') return '/network';
+  if (tab === 'meteors') return '/meteors';
   return '/crafts';
 }
 
@@ -55,9 +59,11 @@ export function switchTab(tab, pushUrl) {
   document.getElementById('tabBtnCrafts').classList.toggle('active', tab === 'crafts');
   document.getElementById('tabBtnPower').classList.toggle('active', tab === 'power');
   document.getElementById('tabBtnNetwork').classList.toggle('active', tab === 'network');
+  document.getElementById('tabBtnMeteors').classList.toggle('active', tab === 'meteors');
   document.getElementById('craftsTab').style.display = tab === 'crafts' ? '' : 'none';
   document.getElementById('powerTab').style.display = tab === 'power' ? '' : 'none';
   document.getElementById('networkTab').style.display = tab === 'network' ? '' : 'none';
+  document.getElementById('meteorsTab').style.display = tab === 'meteors' ? '' : 'none';
 
   if (pushUrl) {
     clearJobLink();  // a tab clicked: the link's URL is left behind
@@ -71,6 +77,14 @@ export function switchTab(tab, pushUrl) {
   } else {
     if (powerInterval) { clearInterval(powerInterval); powerInterval = null; }
     if (powerTickInterval) { clearInterval(powerTickInterval); powerTickInterval = null; }
+  }
+
+  if (tab === 'meteors') {
+    fetchMeteors();
+    if (!meteorInterval) meteorInterval = pollEvery(fetchMeteors, 5000);
+  } else if (meteorInterval) {
+    clearInterval(meteorInterval);
+    meteorInterval = null;
   }
 
   if (tab === 'network') {
@@ -100,6 +114,7 @@ export function switchTab(tab, pushUrl) {
 // comes back rather than wait for them.
 export function refreshActiveTab() {
   if (activeTab === 'power') fetchPower();
+  if (activeTab === 'meteors') fetchMeteors();
   if (activeTab === 'network') {
     fetchNetwork();
     fetchCraftRequests();

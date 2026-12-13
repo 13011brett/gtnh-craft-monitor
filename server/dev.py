@@ -1355,6 +1355,108 @@ class FakeComputer:
             self.command, self.command_ticks = reply["command"], 0
 
 
+class FakeMeteor:
+    """meteor.lua (gtnh-meteor-oc) on its own computer: reports to
+    /api/meteor/report, seeds the site's config from its own on the
+    first report, then runs what the site sends and answers commands."""
+
+    TYPES = [
+        {"name": "Tiberium", "meteor": "NaquadahPure", "color": 0, "cost": 25000000, "target": 100000,
+         "dust": "Tiberium Dust", "focus": "Crystal Mainframe", "ore": ["Tiberium"],
+         "site": ["Tiberium", "Enriched Naquadah", "Naquadria"], "dustPerOre": 2, "bufferMin": 256},
+        {"name": "Tungsten", "meteor": "Chinfinity", "color": 1, "cost": 80000000, "target": 10000,
+         "dust": "Tungsten Dust", "focus": "Elite Circuit Assembler II", "ore": ["Tungsten"],
+         "site": ["Tungsten", "Lutetium"], "dustPerOre": 2, "bufferMin": 128},
+        {"name": "OW ores", "meteor": "LegacyOWMeteor", "color": 10, "kind": "filler", "cost": 300000,
+         "focus": "Emitter (LV)", "site": ["Mica", "Asbestos"], "minGap": 1800},
+        {"name": "Asteroid", "meteor": "AsteroidLateGameOres", "color": 11, "kind": "every", "every": 5,
+         "cost": 100000000, "focus": "Elite Mass Fabricator II", "site": ["Neutronium"], "enabled": False},
+    ]
+
+    def __init__(self):
+        self.rev = 0
+        self.config = {"types": [dict(t, enabled=t.get("enabled", True)) for t in self.TYPES],
+                       "settings": {"lpMargin": 5000000, "lazy": True}}
+        self.state, self.since, self.cur = "IDLE", time.time(), None
+        self.lp = 180_000_000
+        self.paused, self.forced = False, None
+        self.dust = {"Tiberium": 61000, "Tungsten": 9400}
+        self.events, self.done = [], []
+
+    def say(self, text):
+        self.events.append({"ago": 0, "text": text})
+
+    def step(self):
+        now = time.time()
+        types = self.config["types"]
+        for name in self.dust:
+            self.dust[name] = max(0, self.dust[name] - random.randint(0, 40))
+        self.lp = min(250_000_000, self.lp + 400_000)
+        if self.state == "REQUESTED" and now - self.since > 8:
+            self.state, self.since = "MINING", now
+            self.say(f"{self.cur} landed after 8s (LP drop)")
+        elif self.state == "MINING" and now - self.since > 25:
+            if self.cur in self.dust:
+                self.dust[self.cur] += 9000
+            self.say(f"{self.cur}: mined out, ~4.5k ore in 25s")
+            self.state, self.since = "COOLDOWN", now
+        elif self.state == "COOLDOWN" and now - self.since > 6:
+            self.state, self.since, self.cur = "IDLE", now, None
+        elif self.state == "IDLE" and not self.paused:
+            want = self.forced or next((t["name"] for t in types if t.get("enabled", True) and not t.get("kind")
+                                        and self.dust.get(t["name"], 0) < 0.6 * t["target"]), None)
+            t = next((t for t in types if t["name"] == want), None)
+            if t and self.lp >= t["cost"] + 5_000_000:
+                self.lp -= t["cost"]
+                self.state, self.since, self.cur, self.forced = "REQUESTED", now, t["name"], None
+                self.say(f"pulsed {t['name']}")
+
+    def report(self, call):
+        self.step()
+        rows = []
+        for t in self.config["types"]:
+            row = {"name": t["name"], "kind": t.get("kind"), "off": not t.get("enabled", True), "focus": 1,
+                   "runs": 5, "calibrated": True, "yield": 4500, "last_summon_ago": 3600}
+            if not t.get("kind"):
+                d = self.dust.get(t["name"], 0)
+                row.update(dust=d, ore=300, eff=d + 600, fill=(d + 600) / t["target"],
+                           why="buffer ok" if d > 0.6 * t["target"] else "below target")
+            else:
+                row["why"] = "round robin once all stocked" if t["kind"] == "filler" else "every 5 rounds: 3 meteors to go"
+                row["every_left"] = 3 if t["kind"] == "every" else None
+            if row["off"]:
+                row["why"] = "OFF (switched off in the config)"
+            rows.append(row)
+        msg = {"IDLE": "paused" if self.paused else "idle - nothing due", "REQUESTED": f"{self.cur} requested, waiting for LP drop",
+               "MINING": f"{self.cur} mining", "COOLDOWN": f"{self.cur}: mined out"}[self.state]
+        body = {"address": "ab0d6f46-dev0-meteor", "version": "dev", "state": self.state, "msg": msg,
+                "paused": self.paused, "lp": self.lp, "lp_rate": 20000, "ritual": "ready", "bores": self.state == "MINING",
+                "current": self.cur, "forced": self.forced, "rev": self.rev, "mem_free": 900_000, "mem_total": 2_097_152,
+                "types": rows, "events": self.events, "done": self.done, "bus": {"mode": self.config.get("bus", {}).get("mode", "colors"), "ok": True, "side": 2}}
+        if self.rev == 0:
+            body["config"] = self.config
+        self.events, self.done = [], []
+        reply = call("POST", "/api/meteor/report", body)
+        if reply.get("seeded"):
+            self.rev = reply["rev"]
+        if "config" in reply and self.state in ("IDLE", "COOLDOWN"):
+            self.config, self.rev = reply["config"], reply["rev"]
+            self.say(f"running config revision {self.rev}")
+        for cmd in reply.get("commands", []):
+            action, ok, message = cmd["action"], True, "done"
+            if action == "pause":
+                self.paused = True
+            elif action == "resume":
+                self.paused = False
+            elif action == "summon":
+                self.forced, message = cmd["type"], f"{cmd['type']} goes next"
+            elif action == "cancel_summon":
+                self.forced = None
+            elif action == "use_local_config":
+                self.rev = 0
+            self.done.append({"id": cmd["id"], "ok": ok, "message": message})
+
+
 class FakeGame:
     def __init__(self, app, stock=None, terminal=True):
         self.client = app.test_client()
@@ -1380,6 +1482,7 @@ class FakeGame:
             FakeComputer("77b0e1d4-2c9a-4f6b-8d03-5e1a7c9b2f40", "v1.1.0", ["power_monitor"], 1024 * 1024),
         ]
         self.ticks = 0
+        self.meteor = FakeMeteor()
 
     def call(self, method, path, body=None):
         response = self.client.open(path, method=method, json=body, headers={"X-API-Key": API_KEY})
@@ -1538,6 +1641,10 @@ class FakeGame:
                 self.tick()
             except Exception as e:  # keep feeding the page whatever one tick did
                 print(f"[dev] fake game tick failed: {e!r}", flush=True)
+            try:
+                self.meteor.report(self.call)
+            except Exception as e:
+                print(f"[dev] fake meteor report failed: {e!r}", flush=True)
             time.sleep(TICK_SECONDS)
 
 

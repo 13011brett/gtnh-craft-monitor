@@ -1,0 +1,108 @@
+name: Fork image
+
+# This fork's server image: upstream's main with this branch's changes
+# (the Meteors tab) merged on top, at build time. Nothing is pushed to
+# the repository, so upstream changes to workflow files never need a
+# token that may write workflows; a merge conflict fails the run and
+# the previous image stays.
+#
+# Pushes ghcr.io/<owner>/<repo>:meteors (what the server runs) and
+# :meteors-<upstream>-<branch> (to roll back to). Runs on a push to
+# meteors, daily (skipped when that pair was already built) and by hand.
+on:
+  push:
+    branches: [meteors]
+  schedule:
+    - cron: "41 9 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: fork-image
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Merge, test, build
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Merge upstream main
+        id: merge
+        env:
+          REPOSITORY: ${{ github.repository }}
+        run: |
+          git config user.name "fork-image"
+          git config user.email "fork-image@users.noreply.github.com"
+          git remote add upstream https://github.com/Maselkov/gtnh-craft-monitor.git
+          git fetch --tags upstream main
+          own=$(git rev-parse --short=8 HEAD)
+          git merge --no-edit upstream/main
+          up=$(git rev-parse --short=8 upstream/main)
+          image="ghcr.io/${REPOSITORY,,}"
+          {
+            echo "image=$image"
+            echo "tag=meteors-$up-$own"
+            # The upstream release this is built on, so the page's
+            # "newer release" and scripts checks keep working.
+            echo "version=$(git describe --tags --abbrev=0 --match 'v[0-9]*' HEAD)"
+            echo "scripts=$(.github/scripts/scripts-version.sh HEAD)"
+          } >> "$GITHUB_OUTPUT"
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Already built?
+        id: built
+        env:
+          REF: ${{ steps.merge.outputs.image }}:${{ steps.merge.outputs.tag }}
+          EVENT: ${{ github.event_name }}
+        run: |
+          if [ "$EVENT" = schedule ] && docker manifest inspect "$REF" > /dev/null 2>&1; then
+            echo "$REF exists: nothing new upstream or here."
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        if: steps.built.outputs.skip != 'true'
+        with:
+          python-version: "3.14"
+      - name: Server tests
+        if: steps.built.outputs.skip != 'true'
+        run: |
+          sudo apt-get update && sudo apt-get install -y lua5.3
+          pip install -r server/tests/requirements-test.txt
+          cd server && OC_LUA=lua5.3 python -m pytest -q
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        if: steps.built.outputs.skip != 'true'
+        with:
+          node-version: "26"
+          package-manager-cache: false
+      - name: Frontend checks
+        if: steps.built.outputs.skip != 'true'
+        run: |
+          for f in server/static/js/*.js; do node --check "$f" || exit 1; done
+          node --test 'server/tests/js/*.test.js'
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+        if: steps.built.outputs.skip != 'true'
+      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        if: steps.built.outputs.skip != 'true'
+        with:
+          context: server
+          platforms: linux/amd64
+          push: true
+          tags: |
+            ${{ steps.merge.outputs.image }}:meteors
+            ${{ steps.merge.outputs.image }}:${{ steps.merge.outputs.tag }}
+          build-args: |
+            GCM_VERSION=${{ steps.merge.outputs.version }}
+            GCM_SCRIPTS_VERSION=${{ steps.merge.outputs.scripts }}

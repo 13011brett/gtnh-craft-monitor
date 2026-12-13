@@ -3862,3 +3862,130 @@ button.recipe-search-open .ui-icon { width:18px; height:18px; }
   .recipe-desktop-help, .recipe-pointer-hint { display:none; }
   .recipe-mobile-help, .recipe-touch-hint { display:block; }
 }
+
+/* ---------------------------------------------------------------- Meteors tab (meteor.js) */
+.meteor-status {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 12px 14px;
+  margin-bottom: 16px;
+}
+.meteor-status .sub {
+  margin-bottom: 6px;
+}
+.meteor-state {
+  font-size: 18px;
+  font-weight: 700;
+  color: var(--accent);
+}
+.meteor-state-idle { color: var(--idle); }
+.meteor-state-requested,
+.meteor-state-mining { color: var(--busy); }
+.meteor-state-stuck,
+.meteor-offline { color: var(--stale); }
+.meteor-msg {
+  margin: 4px 0 8px;
+}
+.meteor-buttons {
+  margin-top: 8px;
+  flex-wrap: wrap;
+}
+.meteor-types {
+  display: grid;
+  gap: 10px;
+  margin-bottom: 20px;
+}
+.meteor-type {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-left: 4px solid var(--idle);
+  border-radius: 10px;
+  padding: 10px 14px;
+}
+.meteor-type-off {
+  border-left-color: var(--border-stronger);
+  opacity: 0.65;
+}
+.meteor-type-current {
+  border-left-color: var(--busy);
+}
+.meteor-type-head {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 4px 12px;
+}
+.meteor-type-name {
+  font-weight: 700;
+  font-size: 15px;
+}
+.meteor-type-stock {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-variant-numeric: tabular-nums;
+}
+.meteor-type-why {
+  margin: 4px 0;
+}
+.meteor-type-meta {
+  margin-bottom: 0;
+}
+.meteor-bar {
+  display: inline-block;
+  width: 90px;
+  height: 8px;
+  border-radius: 4px;
+  background: var(--border);
+  overflow: hidden;
+}
+.meteor-bar-fill {
+  display: block;
+  height: 100%;
+  background: var(--idle);
+}
+.meteor-log h3 {
+  font-size: 14px;
+  margin: 12px 0 6px;
+}
+.meteor-log-line {
+  font-size: 13px;
+  padding: 2px 0;
+}
+.meteor-log-when {
+  display: inline-block;
+  min-width: 64px;
+  color: var(--muted);
+}
+.modal-box.meteor-form-box {
+  width: min(560px, 100%);
+}
+.meteor-fields {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px 14px;
+  margin-bottom: 12px;
+}
+@media (max-width: 560px) {
+  .meteor-fields { grid-template-columns: 1fr; }
+}
+.meteor-field {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  font-size: 13px;
+}
+.meteor-field-label {
+  font-weight: 600;
+}
+.meteor-field-help {
+  color: var(--muted);
+  font-size: 11px;
+}
+.meteor-field .meteor-input {
+  width: 100%;
+  box-sizing: border-box;
+  margin: 0;
+}

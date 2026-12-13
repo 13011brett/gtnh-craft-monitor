@@ -23,7 +23,7 @@ import urllib.parse
 
 from gcm import (
     auth, batches, bottlenecks, commands, config, craft_stats, gamedata, inventory, item_info, job_links, patterns, planner, rates,
-    mctext, multiblocks, recipe_index, recipe_viewer, recipes, search, state, stock, store, tracking,
+    mctext, meteor, multiblocks, recipe_index, recipe_viewer, recipes, search, state, stock, store, tracking,
 )
 
 log = logging.getLogger(__name__)
@@ -1525,6 +1525,70 @@ def request_status(user, args):
 # ---------------------------------------------------------------------
 # The registry
 
+# ---------------------------------------------------------------------
+# Meteors (gcm/meteor.py): the meteor controller on its own computer.
+
+def meteors_tool(user, args):
+    snap = meteor.snapshot()
+    status = snap["status"] or {}
+    config = snap["config"]
+    return {
+        "online": snap["online"],
+        "state": status.get("state"),
+        "message": status.get("msg"),
+        "paused": status.get("paused"),
+        "lp": status.get("lp"),
+        "ritual": status.get("ritual"),
+        "current": status.get("current"),
+        "next_requested": status.get("forced"),
+        "types_live": status.get("types", []),
+        "config_revision": config["rev"] if config else None,
+        "running_revision": status.get("rev"),
+        "config": config["config"] if config else None,
+        "recent_events": [{"t": _iso(e["at"]), "text": e["text"]} for e in snap["events"][:20]],
+    }
+
+
+def meteor_command_tool(user, args):
+    _require_operator(user, "control the meteor computer")
+    action = _arg(args, "action", "string", required=True, choices=sorted(meteor.ACTIONS))
+    cmd_id, error = meteor.queue(action, args.get("type"), user.get("display_name"))
+    if error:
+        raise ToolError(error)
+    return {"queued": cmd_id, "note": "The meteor computer picks it up within about 10 seconds."}
+
+
+def meteor_update_type_tool(user, args):
+    _require_operator(user, "change the meteor config")
+    name = _arg(args, "type", "string", required=True)
+    changes = args.get("changes")
+    if not isinstance(changes, dict) or not changes:
+        raise ToolError("changes must be an object of fields to set")
+    current = meteor.stored()
+    if not current:
+        raise ToolError("No meteor config on the site yet: the meteor computer seeds it on its first report.")
+    config = json.loads(json.dumps(current["config"]))
+    found = next((t for t in config["types"] if t["name"] == name), None)
+    if found is None:
+        if not changes.get("new"):
+            raise ToolError(f"No meteor type {name}; pass changes.new=true to add it.")
+        found = {"name": name}
+        config["types"].append(found)
+    if changes.get("delete"):
+        config["types"].remove(found)
+    else:
+        for key, value in changes.items():
+            if key in ("new", "delete"):
+                continue
+            if key not in meteor.TYPE_FIELDS:
+                raise ToolError(f"unknown field {key}; fields: {', '.join(sorted(meteor.TYPE_FIELDS))}")
+            found[key] = value
+    entry, error = meteor.save_config(config, user.get("display_name"), current["rev"])
+    if error:
+        raise ToolError(error)
+    return {"config_revision": entry["rev"], "note": "Applies on the meteor computer once no meteor is in flight."}
+
+
 READ_ONLY = {"readOnlyHint": True, "destructiveHint": False, "idempotentHint": True, "openWorldHint": False}
 # Changes only this server's settings (your own alerts).
 CHANGES = {"readOnlyHint": False, "destructiveHint": False, "idempotentHint": True, "openWorldHint": False}
@@ -1910,6 +1974,52 @@ TOOLS = [
         "annotations": GAME_CHANGES,
         "operator": True,
         "handler": cancel_craft,
+    },
+    {
+        "name": "meteors",
+        "title": "Meteor controller",
+        "description": (
+            "The Blood Magic meteor controller (its own in-game computer): its state, LP, each meteor "
+            "type's stock against its target and why it is or isn't summoning, the config it runs "
+            "(types, settings, export bus mode), and recent events."
+        ),
+        "inputSchema": _schema({}),
+        "annotations": READ_ONLY,
+        "handler": meteors_tool,
+    },
+    {
+        "name": "meteor_command",
+        "title": "Command the meteor controller",
+        "description": (
+            "Sends the meteor computer a command: pause, resume, clear_stuck, summon (type: that type "
+            "goes next, once LP, the ritual and its focus allow - a real meteor costing LP and a focus), "
+            "cancel_summon, reload, save_stats, use_local_config (drops the site's config; the "
+            "computer's meteor.cfg seeds it again). Confirm summons and use_local_config with the user first."
+        ),
+        "inputSchema": _schema({
+            "action": {"type": "string", "enum": sorted(meteor.ACTIONS)},
+            "type": {"type": "string", "description": "The meteor type's name, for summon."},
+        }, ["action"]),
+        "annotations": GAME_CHANGES,
+        "operator": True,
+        "handler": meteor_command_tool,
+    },
+    {
+        "name": "meteor_update_type",
+        "title": "Change a meteor type",
+        "description": (
+            "Changes fields of one meteor type in the site's meteor config, e.g. {\"enabled\": false}, "
+            "{\"target\": 200000}, {\"minGap\": 1800}; {\"new\": true, ...all fields} adds one, "
+            "{\"delete\": true} removes it. Fields as the meteors tool's config shows them. The "
+            "computer switches to it once no meteor is in flight. Confirm with the user first."
+        ),
+        "inputSchema": _schema({
+            "type": {"type": "string", "description": "The meteor type's name."},
+            "changes": {"type": "object", "description": "Fields to set."},
+        }, ["type", "changes"]),
+        "annotations": GAME_CHANGES,
+        "operator": True,
+        "handler": meteor_update_type_tool,
     },
 ]
 
