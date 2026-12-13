@@ -110,6 +110,11 @@ def _duration(text, default):
 
 
 SERVER_BACKUP_EVERY = _duration(os.environ.get("SERVER_BACKUP_EVERY"), 1800)
+# The game server's address (host:port) for a status ping. ServerUtilities
+# skips backups while nobody is online (need_online_players), so with this
+# set backups don't count as overdue while the server is empty. Unset, they
+# always can.
+SERVER_STATUS_ADDR = os.environ.get("SERVER_STATUS_ADDR", "").strip()
 
 # Keep-in-stock targets (gcm/stock.py): auto-crafts only start while more
 # than this many crafting CPUs are idle, leaving those for requests made

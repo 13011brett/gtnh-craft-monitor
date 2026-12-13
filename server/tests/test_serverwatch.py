@@ -102,3 +102,65 @@ def test_each_new_backup_posts_once_finished(monkeypatch, tmp_path, webhook_even
     serverwatch.check()
     assert [(e["event"], e["title"]) for e in webhook_events] == [("backup_done", "World backup done")]
     assert webhook_events[0]["body"].startswith("b.zip")
+
+
+def test_backups_not_overdue_while_nobody_is_online(monkeypatch, tmp_path, webhook_events):
+    monkeypatch.setattr(config, "SERVER_BACKUPS_DIR", str(tmp_path))
+    monkeypatch.setattr(config, "SERVER_BACKUP_EVERY", 1800)
+    monkeypatch.setattr(config, "SERVER_STATUS_ADDR", "mc.example.test:25565")
+    players = {"online": 0, "max": 20}
+    monkeypatch.setattr(serverwatch, "ping_players", lambda addr=None: dict(players))
+    serverwatch.reset()
+    _zip(tmp_path, "old.zip", 5 * 3600)
+    t = time.time()
+    serverwatch.check(t)
+    serverwatch.check(t + 60)
+    status = serverwatch.backup_status(t + 60)
+    assert status["overdue"] is False and status["paused"] is True
+    players["online"] = 2          # someone joins: the wait starts now
+    serverwatch.check(t + 120)
+    assert serverwatch.backup_status(t + 120)["overdue"] is False
+    serverwatch.check(t + 120 + 2 * 1800 + 700)
+    assert [e["title"] for e in webhook_events] == ["World backups overdue"]
+
+
+def test_ping_failure_keeps_counting(monkeypatch, tmp_path):
+    monkeypatch.setattr(config, "SERVER_BACKUPS_DIR", str(tmp_path))
+    monkeypatch.setattr(config, "SERVER_STATUS_ADDR", "mc.example.test:25565")
+
+    def down(addr=None):
+        raise OSError("refused")
+    monkeypatch.setattr(serverwatch, "ping_players", down)
+    serverwatch.reset()
+    _zip(tmp_path, "old.zip", 5 * 3600)
+    serverwatch.check()
+    status = serverwatch.backup_status()
+    assert status["overdue"] is True and status["paused"] is False
+    assert status["players"]["error"] == "refused"
+
+
+def test_server_list_ping_against_a_fake_server():
+    import json as _json
+    import socket
+    import threading
+
+    srv = socket.socket()
+    srv.bind(("127.0.0.1", 0))
+    srv.listen(1)
+    port = srv.getsockname()[1]
+
+    def serve():
+        conn, _ = srv.accept()
+        with conn:
+            conn.recv(1024)
+            body = _json.dumps({"version": {"name": "1.7.10", "protocol": 5},
+                                "players": {"max": 20, "online": 3}}).encode()
+            inner = serverwatch._varint(0) + serverwatch._varint(len(body)) + body
+            conn.sendall(serverwatch._varint(len(inner)) + inner)
+    th = threading.Thread(target=serve, daemon=True)
+    th.start()
+    try:
+        assert serverwatch.ping_players(f"127.0.0.1:{port}") == {"online": 3, "max": 20}
+    finally:
+        th.join(5)
+        srv.close()

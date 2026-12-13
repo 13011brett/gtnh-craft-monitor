@@ -36,7 +36,8 @@ async function loadBackup() {
   } else {
     el.textContent = `Backup ${formatDuration(data.age_seconds)} ago`;
     el.title = `Last world backup ${data.name} (${gb(data.bytes)}), ${data.count} kept (${gb(data.total_bytes)}). `
-      + `One every ${formatDuration(data.every_seconds)}${data.overdue ? ': OVERDUE' : ''}.`;
+      + `One every ${formatDuration(data.every_seconds)}${data.overdue ? ': OVERDUE' : ''}.`
+      + (data.paused ? ' Nobody is online, so the server skips them until someone joins.' : '');
   }
 }
 
