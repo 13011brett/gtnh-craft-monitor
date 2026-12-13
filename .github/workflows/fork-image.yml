@@ -103,6 +103,10 @@ jobs:
           tags: |
             ${{ steps.merge.outputs.image }}:meteors
             ${{ steps.merge.outputs.image }}:${{ steps.merge.outputs.tag }}
+          labels: |
+            org.opencontainers.image.source=https://github.com/${{ github.repository }}
+            org.opencontainers.image.revision=${{ github.sha }}
+            org.opencontainers.image.version=${{ steps.merge.outputs.tag }}
           build-args: |
             GCM_VERSION=${{ steps.merge.outputs.version }}
             GCM_SCRIPTS_VERSION=${{ steps.merge.outputs.scripts }}
