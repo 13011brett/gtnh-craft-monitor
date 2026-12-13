@@ -17,6 +17,8 @@ from test_stock import GOLD, IRON, cpus, scanned
 GOLD_KEY = "minecraft|gold_ingot|0|item"
 PLANKS_KEY = "minecraft|planks|0|item"
 OPERATOR_TOOLS = {"set_stock_target", "remove_stock_target", "request_craft", "request_batch", "cancel_craft"}
+# This fork's meteor controller (gcm/meteor.py): summons cost LP and a focus.
+OPERATOR_TOOLS |= {"meteor_command", "meteor_update_type"}
 
 
 @pytest.fixture()
