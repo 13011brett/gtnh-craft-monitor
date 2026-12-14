@@ -47,10 +47,11 @@ final class Structures {
     }
 
     /**
-     * Builds every multiblock, then draws their blocks' textures with the renderer; null without
-     * GregTech, StructureLib or BlockRenderer6343.
+     * Looks up what building the multiblocks needs from the mods; null without GregTech,
+     * StructureLib or BlockRenderer6343. Called before anything is rendered, so a pack whose mods
+     * moved something fails within minutes, not after the icons.
      */
-    static Result collect(Map<String, Object> report, IconRenderer renderer) {
+    static StructureBuilder prepare() throws ReflectiveOperationException {
         try {
             Class.forName("gregtech.api.GregTechAPI");
             Class.forName("com.gtnewhorizon.structurelib.alignment.constructable.ISurvivalConstructable");
@@ -60,10 +61,19 @@ final class Structures {
                     t.toString());
             return null;
         }
-        StructureBuilder builder;
+        return new StructureBuilder();
+    }
+
+    /**
+     * Builds every multiblock, then draws their blocks' textures with the renderer; null without
+     * a builder (see prepare).
+     */
+    static Result collect(StructureBuilder builder, Map<String, Object> report, IconRenderer renderer) {
+        if (builder == null) {
+            return null;
+        }
         Map<String, Object> structures;
         try {
-            builder = new StructureBuilder();
             structures = builder.collect(report);
         } catch (Throwable t) {
             IconExportMod.LOG.warn("Couldn't build GregTech's multiblocks; no structures.json.", t);

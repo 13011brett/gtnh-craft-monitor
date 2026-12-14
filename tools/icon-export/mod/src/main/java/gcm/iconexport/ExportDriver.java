@@ -199,12 +199,15 @@ public final class ExportDriver {
 
     private Recipes capturedRecipes;
     private Map<String,Object> capturedRecipeFile;
+    private StructureBuilder structureBuilder;
 
     private void startRendering() throws Exception {
         if (!IconRenderer.framebuffersAvailable()) {
             throw new IllegalStateException(
                     "Framebuffers are unavailable (fboEnable=false in options.txt, or no GL support).");
         }
+
+        structureBuilder = Structures.prepare();
 
         List<ItemStack> stacks = NeiItems.collect();
         IconExportMod.LOG.info("NEI item list: {} stacks.", stacks.size());
@@ -629,7 +632,7 @@ public final class ExportDriver {
         enterStage(Stage.DONE);
         // The multiblocks' block textures are drawn with the icon renderer, so before it goes.
         Map<String, Object> structureReport = new LinkedHashMap<>();
-        Structures.Result structures = Structures.collect(structureReport, renderer);
+        Structures.Result structures = Structures.collect(structureBuilder, structureReport, renderer);
         int translucentRenders = renderer.translucentRenders();
         renderer.destroy();
 
