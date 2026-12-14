@@ -33,6 +33,7 @@ import {
   updateNetworkSearchHighlight,
 } from './network.js';
 import { setupMeteorActions } from './meteor.js';
+import { setupProductionActions } from './production.js';
 import { setupServerBackup } from './server-backup.js';
 import { fetchPowerBadge, powerMachineFromUrl, setupPowerActions } from './power.js';
 import { openRecipeViewer, recipeViewerFromUrl, setupRecipeViewer } from './recipe-viewer.js';
@@ -74,6 +75,7 @@ setupBatchActions();
 setupTabActions();
 setupPowerActions();
 setupMeteorActions();
+setupProductionActions();
 setupServerBackup();
 setupNetworkActions();
 setupStockActions();

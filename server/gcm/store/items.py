@@ -271,6 +271,33 @@ def changed_since(since):
     return out
 
 
+def flows(since, until):
+    """{item_key: (made, used, first_at, changes)} for every item with a
+    recorded change in (since, until]: the sum of its rises (made) and of
+    its falls (used) between consecutive recorded amounts, counting from
+    its amount at `since` - or, for one first recorded later, from that
+    first amount, at first_at. One indexed range per item, as
+    changed_since()."""
+    with db.transaction(db.item_history_db) as conn:
+        rows = conn.execute(
+            "WITH r AS ("
+            " SELECT h.item_id, h.recorded_at, h.size FROM history_items i"
+            " JOIN item_history h ON h.item_id = i.id AND h.recorded_at > ? AND h.recorded_at <= ?),"
+            " ids AS (SELECT DISTINCT item_id FROM r),"
+            " lead AS (SELECT item_id, ? AS recorded_at,"
+            "  (SELECT size FROM item_history h WHERE h.item_id = ids.item_id AND h.recorded_at <= ?"
+            "   ORDER BY h.recorded_at DESC LIMIT 1) AS size FROM ids),"
+            " a AS (SELECT * FROM r UNION ALL SELECT * FROM lead WHERE size IS NOT NULL),"
+            " d AS (SELECT item_id, recorded_at,"
+            "  size - LAG(size) OVER (PARTITION BY item_id ORDER BY recorded_at) AS d FROM a)"
+            " SELECT i.item_key, TOTAL(CASE WHEN d > 0 THEN d END), TOTAL(CASE WHEN d < 0 THEN -d END),"
+            "  MIN(recorded_at), COUNT(d)"
+            " FROM d JOIN history_items i ON i.id = d.item_id GROUP BY d.item_id",
+            (since, until, since, since),
+        ).fetchall()
+    return {key: (made, used, first_at, changes) for key, made, used, first_at, changes in rows}
+
+
 def last_recorded(key):
     """(label, size): the item's last known name and its newest recorded
     size, or (None, None) when it was never recorded with a name."""

@@ -15,6 +15,16 @@ in-game computer). Everything else is upstream's.
 - MCP tools `meteors`, `meteor_command`, `meteor_update_type`.
 - `server/dev.py` fakes a meteor computer too.
 
+**Production rates** (`server/gcm/production.py`, `static/js/production.js`): how much of an item
+came in (made) and went out (used) over 10m / 30m / 1h / 6h / day / week, per second, minute and
+hour, from the item history GCM already records. It's in each item's dialog, and the Network tab's
+**Production** button lists every item that moved. Operators can **Measure from now**: the item
+joins the watched-items list, so network_browser.lua reads it every `WATCH_INTERVAL_SECONDS`
+instead of only on full scans. Made and used are lower bounds (what's made and used between two
+readings cancels out); net is exact. API: `GET /api/network/production`, `.../production/top`,
+`POST /api/network/meters`, `.../meters/stop`; MCP tool `production`. network_browser.lua now sends
+its watch interval with each check (optional: older copies still work).
+
 The config is stored under one key in app.db's existing `settings` table: **no schema change**, so
 the upstream image runs on the same `data/` directory (users, tokens and history untouched) and
 rolling back is just switching the image back.

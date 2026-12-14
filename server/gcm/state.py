@@ -134,6 +134,9 @@ network = {
     # network_browser.lua's SCAN_INTERVAL_SECONDS, as its last scan/start
     # said (None from older scripts).
     "scan_interval_seconds": None,
+    # Its WATCH_INTERVAL_SECONDS, as its last watched-items check said
+    # (None from older scripts) - how often measured items are read.
+    "watch_interval_seconds": None,
 }
 
 
@@ -225,6 +228,7 @@ def reset():
             last_rejected=None,
             abandoned_scan_token=None,
             scan_interval_seconds=None,
+            watch_interval_seconds=None,
         )
     with power_lock:
         power_poll_seconds.clear()

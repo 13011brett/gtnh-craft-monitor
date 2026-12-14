@@ -4,7 +4,7 @@ startup work happens - importing any gcm module has no side effects."""
 from flask import Flask
 
 from gcm import (
-    agents, auth, backup, bottlenecks, meteor, serverwatch, charts, commands, config, db, gamedata, gamedata_check, inventory, job_tree, lenient_json, patterns,
+    agents, auth, backup, bottlenecks, meteor, serverwatch, charts, commands, config, db, gamedata, gamedata_check, inventory, job_tree, production, lenient_json, patterns,
     multiblocks, planner, push, recipes, retention, security, slow_requests, state, store, webhooks,
 )
 from gcm.routes import agent, craft_requests, crafts, mcp, network, oauth, pages, power, users
@@ -71,6 +71,7 @@ def reload_data():
     commands.cancel_requests.start_after(last_cancel_id)
     auth.start_setup()
     inventory.reset()
+    production.reset()
     inventory.load_snapshot()
     patterns.load_snapshot()
     charts.reset()
@@ -96,6 +97,7 @@ def reset_runtime_state():
     job_tree.reset()
     bottlenecks.reset()
     inventory.reset()
+    production.reset()
     backup.reset()
     retention.last_run = None
     webhooks.last_delivery = None

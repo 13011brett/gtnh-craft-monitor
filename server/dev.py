@@ -1619,8 +1619,8 @@ class FakeGame:
 
     def check_watched(self):
         """network_browser.lua's check of the stock rules' items between
-        full scans. Those items get used up a little faster here, so the
-        checks have something to show."""
+        full scans. Those items move a little faster here (made and
+        used), so the checks have something to show."""
         watch = self.call("GET", "/api/network/watch")
         wanted = {(w["name"], w["damage"]) for w in watch.get("items", [])} | {
             (f, None) for f in watch.get("fluids", []) + watch.get("essentia", [])}
@@ -1628,12 +1628,13 @@ class FakeGame:
         for it in CATALOG:
             name = f"{it['mod']}:{it['internal']}" if it["mod"] else it["internal"]
             if (name, it["damage"]) in wanted:
-                self.stock[it["name"]] = max(0, self.stock[it["name"]] - random.randint(0, 120))
+                self.stock[it["name"]] = max(0, self.stock[it["name"]] + random.randint(-120, 150))
                 entry = self._scanned(it)
                 if entry:
                     found.append(entry)
         if wanted:
-            self.call("POST", "/api/network/levels", {"checked": watch, "items": found, "elapsed": 0.2})
+            self.call("POST", "/api/network/levels", {"checked": watch, "items": found, "elapsed": 0.2,
+                                                       "watch_interval_seconds": WATCH_EVERY_TICKS * TICK_SECONDS})
 
     def run_forever(self):
         while True:

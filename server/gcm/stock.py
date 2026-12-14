@@ -26,7 +26,7 @@ import logging
 import math
 import time
 
-from gcm import charts, commands, config, icons, push, state, store, webhooks
+from gcm import charts, commands, config, icons, production, push, state, store, webhooks
 
 log = logging.getLogger(__name__)
 
@@ -45,7 +45,7 @@ def evaluate_scan(started_at=None):
 
 def watch_list():
     """What network_browser.lua checks between full scans: every item
-    with an alert or an enabled target, as {items: [{name: "mod:internal",
+    with an alert or an enabled target or being measured, as {items: [{name: "mod:internal",
     damage}], fluids: [name], essentia: [aspect tag]}.
     getItemsInNetworkById() takes the name; the damage picks out this
     item from the others sharing that id."""
@@ -58,6 +58,15 @@ def watch_list():
             essentia.add(rule["internal"])
         elif rule["mod"]:
             items.add((f"{rule['mod']}:{rule['internal']}", rule["damage"]))
+    # Items being measured (gcm/production.py) are read as often.
+    for key in production.meter_keys():
+        mod, internal, damage, kind, _ = production.identity(key)
+        if kind == "fluid":
+            fluids.add(internal)
+        elif kind == "essentia":
+            essentia.add(internal)
+        elif mod:
+            items.add((f"{mod}:{internal}", damage))
     return {
         "items": [{"name": name, "damage": damage} for name, damage in sorted(items, key=str)],
         "fluids": sorted(fluids),

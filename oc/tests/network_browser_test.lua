@@ -375,6 +375,7 @@ test("between full scans, checks just the watched items every WATCH_INTERVAL_SEC
     damage = 11028, isCraftable = false, kind = "item" })
   t.eq(sent[1].items[2], { name = "Water", size = 64000, internal = "water", isCraftable = false, kind = "fluid" })
   t.eq(type(sent[1].elapsed), "number")
+  t.eq(sent[1].watch_interval_seconds, 60, "so the page can say how often a measured item is read")
   t.eq(#env:requests_to("^/api/network/scan/start$"), 1, "no full scan in between")
 end)
 

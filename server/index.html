@@ -229,6 +229,9 @@
         <div class="range-buttons" id="networkKitButton" hidden>
           <button class="range-btn" data-action="open-kit" title="Every block a multiblock is built from, to request at once">Multiblocks</button>
         </div>
+        <div class="range-buttons">
+          <button class="range-btn" data-action="open-production" title="How much of each item is made and used per minute, over a period">Production</button>
+        </div>
         <div class="range-buttons" id="networkBatchButton" hidden>
           <button class="range-btn" data-action="open-batch" title="Several items to request together, so what they share is made once">Batch</button>
         </div>
@@ -415,6 +418,23 @@
         <canvas id="itemHistoryChart"></canvas>
       </div>
       <div class="empty" id="itemHistoryEmpty" style="display:none;">No history yet for this item.</div>
+      <div id="productionPanel" class="production-panel" hidden>
+        <div class="production-head">
+          <span class="stock-panel-label">Production</span>
+          <div class="range-buttons" id="productionPeriods">
+            <button class="range-btn" data-period="10m" data-action="production-period">10m</button>
+            <button class="range-btn" data-period="30m" data-action="production-period">30m</button>
+            <button class="range-btn active" data-period="1h" data-action="production-period">1h</button>
+            <button class="range-btn" data-period="6h" data-action="production-period">6h</button>
+            <button class="range-btn" data-period="day" data-action="production-period">Day</button>
+            <button class="range-btn" data-period="week" data-action="production-period">Week</button>
+            <button class="range-btn" id="productionMeterPeriod" data-period="meter" data-action="production-period" hidden></button>
+          </div>
+          <button class="modal-btn secondary production-meter-btn" id="productionMeterBtn" data-action="production-meter" hidden>Measure from now</button>
+        </div>
+        <div id="productionStats" class="production-stats"></div>
+        <div id="productionNote" class="modal-note production-note"></div>
+      </div>
       <div id="stockPanel" class="stock-panel" hidden>
         <div class="stock-panel-row" id="stockAlertRow">
           <label class="stock-panel-label" for="stockAlertBelow"><svg class="ui-icon" viewBox="0 0 16 16" width="1em" height="1em" aria-hidden="true"><path fill="currentColor" d="M8 1.2a1 1 0 0 1 1 1v.7a4.6 4.6 0 0 1 3.6 4.5v3l1.3 1.7a.6.6 0 0 1-.5 1H2.6a.6.6 0 0 1-.5-1l1.3-1.7v-3A4.6 4.6 0 0 1 7 2.9v-.7a1 1 0 0 1 1-1zM6.2 14.3h3.6a1.8 1.8 0 0 1-3.6 0z"/></svg> Alert me below</label>
@@ -713,6 +733,45 @@
       <div class="modal-buttons">
         <button class="modal-btn cancel-confirm-btn" id="restoreBtn" data-action="restore-backup" disabled>Restore</button>
       </div>
+    </div>
+  </div>
+
+  <div id="productionModal" class="modal-overlay" style="display:none;">
+    <div class="modal-box production-box">
+      <div class="modal-header">
+        <div class="modal-item-name">Production</div>
+        <button class="history-close-btn" data-action="close-production" title="Close">&times;</button>
+      </div>
+      <div class="production-controls">
+        <div class="range-buttons" id="productionListPeriods">
+          <button class="range-btn" data-period="10m" data-action="production-list-period">10m</button>
+          <button class="range-btn" data-period="30m" data-action="production-list-period">30m</button>
+          <button class="range-btn active" data-period="1h" data-action="production-list-period">1h</button>
+          <button class="range-btn" data-period="6h" data-action="production-list-period">6h</button>
+          <button class="range-btn" data-period="day" data-action="production-list-period">Day</button>
+          <button class="range-btn" data-period="week" data-action="production-list-period">Week</button>
+        </div>
+        <div class="range-buttons" id="productionListSorts">
+          <button class="range-btn active" data-sort="made" data-action="production-list-sort">Made</button>
+          <button class="range-btn" data-sort="used" data-action="production-list-sort">Used</button>
+          <button class="range-btn" data-sort="net" data-action="production-list-sort">Net</button>
+        </div>
+      </div>
+      <div class="production-scroll">
+        <div id="productionMeters" hidden>
+          <div class="production-section">Measuring</div>
+          <table class="production-table">
+            <thead><tr><th>Item</th><th>For</th><th>Made</th><th>Last 10 min</th><th>Net</th><th></th></tr></thead>
+            <tbody id="productionMetersBody"></tbody>
+          </table>
+        </div>
+        <div class="production-section">Over the period</div>
+        <table class="production-table">
+          <thead><tr><th>Item</th><th>Made</th><th>Used</th><th>Net</th><th>Total made</th></tr></thead>
+          <tbody id="productionListBody"></tbody>
+        </table>
+      </div>
+      <div class="modal-note" id="productionListNote"></div>
     </div>
   </div>
 

@@ -10,8 +10,8 @@ import time
 from flask import abort, Blueprint, g, jsonify, request, Response, send_file
 
 from gcm import (
-    auth, charts, commands, gamedata, icons, inventory, item_info, memory, multiblocks, patterns, planner, request_body,
-    state, stock, store,
+    auth, charts, commands, gamedata, icons, inventory, item_info, memory, multiblocks, patterns, planner, production,
+    request_body, state, stock, store,
 )
 
 log = logging.getLogger(__name__)
@@ -134,7 +134,8 @@ def network_levels_post():
     payload = request.get_json(silent=True)
     if not isinstance(payload, dict) or not isinstance(payload.get("items"), list):
         return jsonify({"error": "invalid payload"}), 400
-    found = inventory.apply_levels(payload.get("checked"), payload["items"])
+    found = inventory.apply_levels(payload.get("checked"), payload["items"],
+                                   payload.get("watch_interval_seconds"))
     if found is None:
         return jsonify({"ok": False, "error": "scan_in_progress"})
     elapsed = payload.get("elapsed")
@@ -422,6 +423,73 @@ def network_changes_get():
     Network tab's Change sort: only items that did."""
     range_key, changes = inventory.changes(request.args.get("range", "day"))
     return jsonify({"range": range_key, "changes": changes})
+
+
+def _production_window():
+    """(start, end, period) from ?period= or ?from=&to= (epoch seconds)."""
+    return production.window(request.args.get("period"), request.args.get("from"), request.args.get("to"))
+
+
+@bp.route("/api/network/production", methods=["GET"])
+@auth.viewer_required
+def network_production_get():
+    """How much of one item (?item=<item key>) came in and went out over
+    ?period=10m|30m|1h|6h|day|week or ?from=&to=, per second, minute
+    and hour, and whether it's being measured."""
+    key = request.args.get("item") or ""
+    try:
+        production.identity(key)
+        start, end, period = _production_window()
+    except ValueError as e:
+        return jsonify({"error": str(e)}), 400
+    result = production.item(key, start, end)
+    meter = next((m for m in production.meters() if m["item"] == key), None)
+    return jsonify({"period": period, "production": result, "meter": meter})
+
+
+@bp.route("/api/network/production/top", methods=["GET"])
+@auth.viewer_required
+def network_production_top_get():
+    """Every item that moved over the period (as /api/network/production
+    takes it), by ?sort=made|used|net, at most ?limit= (default 100),
+    and the items being measured."""
+    try:
+        start, end, period = _production_window()
+        limit = max(1, min(500, int(request.args.get("limit") or 100)))
+    except ValueError as e:
+        return jsonify({"error": str(e)}), 400
+    sort = request.args.get("sort") or "made"
+    items, total = production.top(start, end, sort, limit, period)
+    return jsonify({
+        "period": period, "from": start, "to": end, "sort": sort if sort in production.SORTS else "made",
+        "total": total, "items": items, "meters": production.meter_report(),
+    })
+
+
+@bp.route("/api/network/meters", methods=["POST"])
+@auth.login_required
+@auth.operator_required
+def network_meter_start():
+    """Body: {"item": key}: measure it from now, read on every watched-items check."""
+    payload = request_body.json_object()
+    try:
+        meter = production.start_meter(payload.get("item") if isinstance(payload.get("item"), str) else "",
+                                       g.user["display_name"])
+    except ValueError as e:
+        return jsonify({"error": str(e)}), 400
+    return jsonify({"meter": meter})
+
+
+@bp.route("/api/network/meters/stop", methods=["POST"])
+@auth.login_required
+@auth.operator_required
+def network_meter_stop():
+    """Body: {"item": key}."""
+    payload = request_body.json_object()
+    key = payload.get("item")
+    if not isinstance(key, str) or not production.stop_meter(key):
+        return jsonify({"error": "that item isn't being measured"}), 404
+    return jsonify({"ok": True})
 
 
 # ---------------------------------------------------------------------

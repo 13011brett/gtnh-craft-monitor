@@ -1159,6 +1159,7 @@ local function run_watch(me)
       checked = { items = watch.items, fluids = watch.fluids, essentia = checkedEssentia },
       items = found,
       elapsed = computer.uptime() - started,
+      watch_interval_seconds = CONFIG.WATCH_INTERVAL_SECONDS,
     }))
   end)
   if not sendOk then

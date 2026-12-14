@@ -11,6 +11,7 @@ import {
   toggleNetworkItemPin,
 } from './network.js';
 import { hideStockPanel, showStockPanel, stockThresholdsFor } from './stock.js';
+import { hideProductionPanel, showProductionPanel } from './production.js';
 import { setPageView } from './page-title.js';
 import { ingredientsCpu } from './ingredients.js';
 import { openKit } from './multiblock.js';
@@ -254,6 +255,7 @@ export function openItemHistory(it, pushUrl) {
   document.getElementById('itemHistoryKitBtn').hidden = true;
   document.getElementById('itemHistoryRecipesBtn').hidden = !recipeItemKey(it);
   showStockPanel(it);
+  showProductionPanel(it);
   document.getElementById('itemHistoryModal').style.display = 'flex';
 
   if (pushUrl) {
@@ -284,6 +286,7 @@ export function hideItemHistory() {
   itemHistoryTarget = null;
   itemHistoryData = null;
   hideStockPanel();
+  hideProductionPanel();
   if (itemHistoryChart) {
     itemHistoryChart.destroy();
     itemHistoryChart = null;

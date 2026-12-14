@@ -23,7 +23,7 @@ import urllib.parse
 
 from gcm import (
     auth, batches, bottlenecks, commands, config, craft_stats, gamedata, inventory, item_info, job_links, patterns, planner, rates,
-    mctext, meteor, multiblocks, recipe_index, recipe_viewer, recipes, search, state, stock, store, tracking,
+    mctext, meteor, multiblocks, production, recipe_index, recipe_viewer, recipes, search, state, stock, store, tracking,
 )
 
 log = logging.getLogger(__name__)
@@ -374,6 +374,48 @@ def inventory_changes(user, args):
     else:
         rows.sort(key=lambda r: -abs(r["change"]))
     return {"range": range_key, "changed_items": len(rows), "items": rows[:limit]}
+
+
+PRODUCTION_SORTS = production.SORTS
+
+
+def _flow(f, unit):
+    """production.summary() as the model sees it."""
+    if not f:
+        return None
+    out = {"from": _iso(f["from"]), "to": _iso(f["to"]), "minutes": _round(f["seconds"] / 60, 1),
+           "made": f["made"], "used": f["used"], "net": f["net"], "unit": unit}
+    for what in ("made", "used", "net"):
+        r = f["rates"][what]
+        if r:
+            out[f"{what}_per_minute"] = _round(r["per_minute"])
+            out[f"{what}_per_second"] = _round(r["per_second"], 3)
+    return out
+
+
+def production_tool(user, args):
+    period = _arg(args, "period", "string", production.DEFAULT_PERIOD, choices=tuple(production.PERIOD_SECONDS))
+    key = args.get("item")
+    start, end, period = production.window(period)
+    if key:
+        mod, internal, damage, kind, variant = _parse_key(key)
+        f = production.item(key, start, end)
+        if f is None:
+            raise ToolError("Nothing has been recorded for that item.")
+        out = {"item": key, "name": f["name"], "period": period, **_flow(f, _unit(kind)),
+               "read_every_seconds": f["reading"]["every_seconds"], "measured": f["reading"]["watched"]}
+        out["note"] = ("made/used are at least these: whatever is made and used between two readings cancels out. "
+                       "net is exact.")
+        return out
+    sort = _arg(args, "sort", "string", "made", choices=PRODUCTION_SORTS)
+    limit = _arg(args, "limit", "integer", 25, minimum=1, maximum=100)
+    items, total = production.top(start, end, sort, limit, period)
+    return {
+        "period": period, "sort": sort, "items_moved": total,
+        "items": [{"item": r["item"], "name": r["name"], **_flow(r, _unit(r["kind"]))} for r in items],
+        "measured": [{"item": m["item"], "name": m["name"], "since": _iso(m["started_at"]),
+                      **(_flow(m["since_start"], _unit(m["kind"])) or {})} for m in production.meter_report()],
+    }
 
 
 # ---------------------------------------------------------------------
@@ -1665,6 +1707,24 @@ TOOLS = [
         }, ["item"]),
         "annotations": READ_ONLY,
         "handler": item_history,
+    },
+    {
+        "name": "production",
+        "title": "Production rates",
+        "description": (
+            "How much came into and went out of storage per second / minute over a recent period: for one "
+            "item, or the items that moved the most. Items being measured are read every minute or so, "
+            "the rest on each full scan, so made/used are lower bounds; net is exact."
+        ),
+        "inputSchema": _schema({
+            "item": {**ITEM_ARG, "description": "One item's key (from search_items); leave out for a ranked list."},
+            "period": _range_arg(tuple(production.PERIOD_SECONDS), production.DEFAULT_PERIOD, "How far back to look."),
+            "sort": {"type": "string", "enum": list(PRODUCTION_SORTS), "default": "made",
+                     "description": "For the list: made (most produced), used (most consumed) or net."},
+            "limit": {"type": "integer", "minimum": 1, "maximum": 100, "default": 25},
+        }),
+        "annotations": READ_ONLY,
+        "handler": production_tool,
     },
     {
         "name": "inventory_changes",

@@ -368,7 +368,7 @@ def checked_identities(checked):
     return out
 
 
-def apply_levels(checked, items):
+def apply_levels(checked, items, watch_interval_seconds=None):
     """A check of a few items between full scans (network_browser.lua
     asks for the stock rules' items every minute or so): every snapshot
     entry with a checked identity is replaced by what the check found -
@@ -403,6 +403,7 @@ def apply_levels(checked, items):
             **tags,
         }
         state.network["levels_at"] = time.time()
+        state.network["watch_interval_seconds"] = state.reported_interval(watch_interval_seconds)
 
     # Best-effort extras, as in finish_scan().
     try:

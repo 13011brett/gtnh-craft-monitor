@@ -21,6 +21,7 @@ VIEWER_ENDPOINTS = {
     "power.power_chart_png",
     "network.network_get",
     "network.network_changes_get",
+    "network.network_production_get", "network.network_production_top_get",  # made / used rates from the same history
     "network.network_info_get",  # game data about the item list's items
     "network.network_item_info_get",  # game data about one item, for craft and plan tooltips
     "network.network_history_get",
