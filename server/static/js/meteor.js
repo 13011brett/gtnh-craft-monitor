@@ -41,7 +41,11 @@ const TYPE_FORM = [
   ['bufferMax', 'Buffer max', 'int', 'Most site ore to have queued; won\'t summon past it. Empty = no limit.'],
   ['dustPerOre', 'Dust per ore', 'num', 'Starting guess until it learns the real ratio.'],
   ['lockDustPerOre', 'Lock dust per ore', 'bool', 'Keep the ratio above instead of learning it.'],
+  ['lazy', 'Keep cycling when stocked', 'bool', 'Off: a hard limit. It stops at its target even while the others keep cycling (a filler with this off never runs).'],
 ];
+
+// Type switches that are on when a type doesn't say (the server's TYPE_DEFAULTS).
+const TYPE_BOOL_DEFAULTS = { lazy: true };
 
 const SETTINGS_FORM = [
   ['lpMargin', 'LP margin', 'int', 'LP kept in reserve on top of a meteor\'s cost.'],
@@ -254,7 +258,8 @@ function fieldHtml(prefix, [key, label, kind, help], value) {
     const cur = value == null ? '' : (value ? '1' : '0');
     input = `<select id="${id}">${opts.map(([v, t]) => `<option value="${v}" ${cur === v ? 'selected' : ''}>${t}</option>`).join('')}</select>`;
   } else if (kind === 'bool') {
-    input = `<input type="checkbox" id="${id}" ${value ? 'checked' : ''}>`;
+    const on = value == null ? Boolean(TYPE_BOOL_DEFAULTS[key]) : value;
+    input = `<input type="checkbox" id="${id}" ${on ? 'checked' : ''}>`;
   } else if (kind === 'color') {
     input = `<select id="${id}">${COLORS.map((c, n) => `<option value="${n}" ${value === n ? 'selected' : ''}>${n} ${c}</option>`).join('')}</select>`;
   } else if (kind === 'kind') {

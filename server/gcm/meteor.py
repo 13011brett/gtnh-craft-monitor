@@ -83,8 +83,10 @@ TYPE_FIELDS = {
     "bufferMax": _int(0, 10**12, True),
     "dustPerOre": _num(0.001, 1000, True),
     "lockDustPerOre": _BOOL,
+    # false: a hard limit, the type sits out the "keep cycling" round robin at target
+    "lazy": _BOOL,
 }
-TYPE_DEFAULTS = {"enabled": True, "kind": None, "ore": [], "site": [], "lockDustPerOre": False}
+TYPE_DEFAULTS = {"enabled": True, "kind": None, "ore": [], "site": [], "lockDustPerOre": False, "lazy": True}
 
 # meteor.lua's CFG values the page may change. Hardware (component
 # prefixes, sides) stays in meteor.cfg: a wrong one there is fixed at

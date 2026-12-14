@@ -66,6 +66,22 @@ def test_config_checks(client):
     assert "_dust" not in cleaned["types"][0] and "off" not in cleaned["types"][0]
 
 
+def test_a_type_can_stop_at_its_target(client, api_headers):
+    # Left out, a type keeps cycling with the others; lazy=false is its hard limit.
+    cleaned, _ = meteor.clean_config({"types": TYPES})
+    assert all(t["lazy"] is True for t in cleaned["types"])
+    cleaned, _ = meteor.clean_config({"types": [dict(TYPES[0], lazy=False)]})
+    assert cleaned["types"][0]["lazy"] is False
+    assert "lazy" in meteor.clean_config({"types": [dict(TYPES[0], lazy="no")]})[1]
+    from gcm.mcp import tools
+
+    report(client, api_headers, config={"types": TYPES})
+    op = {"id": "op", "display_name": "op", "role": "operator"}
+    answer, is_error = tools._run("meteor_update_type", {"type": "Tiberium", "changes": {"lazy": False}}, op)
+    assert not is_error and meteor.stored()["config"]["types"][0]["lazy"] is False
+    assert report(client, api_headers, rev=1)["config"]["types"][0]["lazy"] is False
+
+
 def test_viewers_read_operators_change(client, api_headers):
     report(client, api_headers, config={"types": TYPES})
     login_as(client, "v", "viewer")
