@@ -516,8 +516,11 @@ class Cdp {
 async function startBrowser() {
   const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'gcm-e2e-chrome-'));
   tempDirs.push(profile);
+  // --enable-unsafe-swiftshader: with no GPU, Chrome (since ~159) only
+  // falls back to software WebGL when told to, and the multiblock 3D view
+  // needs WebGL.
   const child = spawn(findChrome(), [
-    '--headless=new', '--no-sandbox', '--disable-gpu', '--no-first-run',
+    '--headless=new', '--no-sandbox', '--disable-gpu', '--enable-unsafe-swiftshader', '--no-first-run',
     '--remote-debugging-port=0', `--user-data-dir=${profile}`,
     '--window-size=1280,900', 'about:blank',
   ], { stdio: ['ignore', 'ignore', 'pipe'] });
