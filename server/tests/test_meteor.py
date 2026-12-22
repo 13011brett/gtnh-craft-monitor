@@ -158,3 +158,20 @@ def test_mcp_adds_many_types_in_one_revision(client, api_headers):
     assert stored["config"]["types"][0]["cost"] != 1  # the existing Tiberium is untouched
     answer, is_error = tools._run("meteor_add_types", {"types": [{"name": "Bad", "bogus": 1}]}, op)
     assert is_error and "unknown fields" in answer
+
+
+def test_a_type_can_have_its_own_mining_timings(client, api_headers):
+    # Big meteors pause between bursts of ore: a type's idle/mineMax/minInflow override the
+    # global and learned ones, and reach the computer.
+    cleaned, error = meteor.clean_config({"types": [dict(TYPES[0], idle=240, mineMax=1200, minInflow=1)]})
+    assert error is None
+    assert {k: cleaned["types"][0][k] for k in ("idle", "mineMax", "minInflow")} == \
+        {"idle": 240, "mineMax": 1200, "minInflow": 1}
+    assert "between" in meteor.clean_config({"types": [dict(TYPES[0], idle=5)]})[1]
+    from gcm.mcp import tools
+
+    report(client, api_headers, config={"types": TYPES})
+    op = {"id": "op", "display_name": "op", "role": "operator"}
+    _, is_error = tools._run("meteor_update_type", {"type": "Tiberium", "changes": {"idle": 300}}, op)
+    assert not is_error
+    assert report(client, api_headers, rev=1)["config"]["types"][0]["idle"] == 300

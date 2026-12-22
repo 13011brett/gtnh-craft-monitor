@@ -41,6 +41,9 @@ const TYPE_FORM = [
   ['bufferMax', 'Buffer max', 'int', 'Most site ore to have queued; won\'t summon past it. Empty = no limit.'],
   ['dustPerOre', 'Dust per ore', 'num', 'Starting guess until it learns the real ratio.'],
   ['lockDustPerOre', 'Lock dust per ore', 'bool', 'Keep the ratio above instead of learning it.'],
+  ['idle', 'Mined out after (s)', 'int', 'Seconds with no ore before the run ends and the bores stop. Raise it for big meteors that pause between bursts. Empty = learned from past runs.'],
+  ['mineMax', 'Mining limit (s)', 'int', 'End a run this long after landing regardless. Empty = global.'],
+  ['minInflow', 'Min inflow', 'int', 'Ore per read below this doesn\'t keep the run going. Empty = global.'],
   ['lazy', 'Keep cycling when stocked', 'bool', 'Off: a hard limit. It stops at its target even while the others keep cycling (a filler with this off never runs).'],
 ];
 

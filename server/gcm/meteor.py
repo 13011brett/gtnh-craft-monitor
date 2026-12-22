@@ -83,6 +83,10 @@ TYPE_FIELDS = {
     "bufferMax": _int(0, 10**12, True),
     "dustPerOre": _num(0.001, 1000, True),
     "lockDustPerOre": _BOOL,
+    # mining timings for this type; empty = the global setting (idle: learned from past runs)
+    "idle": _int(10, 3600, True),
+    "mineMax": _int(60, 86400, True),
+    "minInflow": _int(1, 10**6, True),
     # false: a hard limit, the type sits out the "keep cycling" round robin at target
     "lazy": _BOOL,
 }
