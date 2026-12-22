@@ -10,6 +10,7 @@
 
 import { MAX_CRAFT_AMOUNT } from './amount.js';
 import { isOperator } from './auth.js';
+import { craftOptions, resetCraftOptions } from './craft-options.js';
 import { closeCraftPlan, kitPlanOpen, openKitPlan } from './craft-plan.js';
 import { fetchCraftRequests, showToast } from './craft-actions.js';
 import { nameText } from './description.js';
@@ -197,6 +198,7 @@ async function openBatch() {
   planStatus = 'idle';
   separate = readSeparate();
   showError(null);
+  resetCraftOptions();
   document.getElementById('batchModal').style.display = 'flex';
   render();
   document.getElementById('batchFinder').focus();
@@ -337,6 +339,8 @@ function updateControls() {
   btn.textContent = submitting ? 'Submitting…' : !n ? 'Nothing to request'
     : reviewing && planStatus === 'loading' ? 'Loading plan…'
     : oneJob() ? `Request as one job (${plural(n, 'item')})` : `Request ${plural(n, 'craft')}`;
+  // With the Request button, so after the plan has shown what's missing.
+  document.getElementById('batchOptions').hidden = btn.hidden || !n;
   const back = document.getElementById('batchBackBtn');
   back.hidden = !reviewing;
   back.disabled = submitting;
@@ -396,7 +400,7 @@ async function submitBatch() {
     const res = await fetch('/api/craft/request-batch-job', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ items: list.map(r => ({ key: r.key, amount: r.amount })), separate: !together }),
+      body: JSON.stringify({ items: list.map(r => ({ key: r.key, amount: r.amount })), separate: !together, ...craftOptions() }),
     });
     const data = await res.json().catch(() => ({}));
     if (!res.ok) {

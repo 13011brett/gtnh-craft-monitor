@@ -84,6 +84,9 @@ function M.new(env, opts)
     calls = {},
     interfaces = {},
     patterns_changed = -math.huge,
+    -- false: an OpenComputers before 1.12.72, whose request() ignores
+    -- ignoreMissing and lite.
+    request_options = opts.request_options ~= false,
   }, FakeME)
   local methods = me:_methods()
   if opts.pattern_slots then
@@ -206,6 +209,8 @@ end
 --   fluid         true for a fluid pattern (no getItemStack())
 --   plan_seconds  how long request() stays computing (default 1)
 --   fail          make planning fail with this reason
+--   missing       ingredients are missing: planning fails with this
+--                 reason unless the request ignores missing ones
 --   duration      how long the resulting job runs (default 10)
 --   pending       the job's pending stacks (default: the output)
 function FakeME:add_craftable(opts)
@@ -225,10 +230,37 @@ local function makes(c, detail, stackType)
     and c.stack.tag == detail.tag
 end
 
-function FakeME:_request(craftable, amount)
+local REQUEST_DOC = "function([amount:number[, prioritizePower:boolean[, cpuName:string%s]]]):userdata"
+  .. " -- Requests the item to be crafted, returning an object that allows tracking the crafting status."
+
+-- A craftable's request method: callable, and its documentation as
+-- tostring(), as OC wraps a userdata's methods.
+function FakeME:_request_method(craftable)
+  local me = self
+  return setmetatable({}, {
+    __call = function(_, amount, _, cpuName, ignoreMissing, lite)
+      -- OC reads these with optString/optBoolean: nil or the type.
+      if cpuName ~= nil and type(cpuName) ~= "string" then error("bad argument #3 (string expected)", 0) end
+      if not me.request_options then return me:_request(craftable, amount or 1, false) end
+      if ignoreMissing ~= nil and type(ignoreMissing) ~= "boolean" then
+        error("bad argument #4 (boolean expected)", 0)
+      end
+      if lite ~= nil and type(lite) ~= "boolean" then error("bad argument #5 (boolean expected)", 0) end
+      return me:_request(craftable, amount or 1, ignoreMissing or false, lite)
+    end,
+    __tostring = function()
+      return REQUEST_DOC:format(me.request_options and "[, ignoreMissing:boolean[, lite:boolean]]" or "")
+    end,
+  })
+end
+
+-- lite: nil for the network's own setting.
+function FakeME:_request(craftable, amount, ignore_missing, lite)
   local status = {
     craftable = craftable,
     amount = amount,
+    ignore_missing = ignore_missing,
+    lite = lite,
     plan_done = self.env.now + craftable.plan_seconds,
     computing = true,
   }
@@ -248,8 +280,8 @@ end
 function FakeME:_finish_planning(status)
   status.computing = false
   local c = status.craftable
-  if c.fail then
-    status.failed = c.fail
+  if c.fail or (c.missing and not status.ignore_missing) then
+    status.failed = c.fail or c.missing
     return
   end
   for _, cpu in ipairs(self.cpus) do
@@ -522,9 +554,7 @@ function FakeME:_methods()
       end
       for _, c in ipairs(me.craftables) do
         if makes(c, detail, stackType) then
-          local craftable = {
-            request = function(amount) return me:_request(c, amount or 1) end,
-          }
+          local craftable = { request = me:_request_method(c) }
           if not c.fluid then
             craftable.getItemStack = function() return copy(c.stack) end
           end
@@ -535,7 +565,7 @@ function FakeME:_methods()
         local c = me:_pattern_craftable(detail)
         if c then
           return {
-            request = function(amount) return me:_request(c, amount or 1) end,
+            request = me:_request_method(c),
             getItemStack = function() return copy(c.stack) end,
           }
         end

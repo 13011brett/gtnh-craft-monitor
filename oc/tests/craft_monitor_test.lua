@@ -318,6 +318,101 @@ test("a request that fails planning reports why", function()
   t.eq(results_for(env, 3), { { status = "failed", reason = "missing 64x Titanium Plate" } })
 end)
 
+-- What the fake network was asked for: request()'s options.
+local function asked(me)
+  local out = {}
+  for i, s in ipairs(me.statuses) do
+    out[i] = { amount = s.amount, ignore_missing = s.ignore_missing, lite = s.lite }
+  end
+  return out
+end
+
+local function options_setup(requests, opts)
+  local env = t.env({ routes = { ["GET /api/craft/requests/pending"] = queue(requests) } })
+  local me = ae2.new(env, opts)
+  for i = 1, 4 do me:add_cpu({ name = "CPU " .. i }) end
+  return env, me
+end
+
+local function with_options(req, ignore_missing, lite)
+  req.ignore_missing, req.lite = ignore_missing, lite
+  return req
+end
+
+test("a request passes on ignore missing and lite, and leaves lite to the network otherwise", function()
+  local env, me = options_setup({
+    with_options(request_for(1, GEAR, 2), true, false),
+    with_options(request_for(2, GEAR, 3), false, true),
+    with_options(request_for(3, GEAR, 4), true, true),
+    with_options(request_for(4, GEAR, 5), false, false),
+  })
+  me:add_craftable({ stack = GEAR, duration = 100 })
+  env:start_service("craft_monitor")
+  env:run({ seconds = 5 })
+  t.eq(asked(me), {
+    { amount = 2, ignore_missing = true },
+    { amount = 3, ignore_missing = false, lite = true },
+    { amount = 4, ignore_missing = true, lite = true },
+    { amount = 5, ignore_missing = false },
+  })
+  local posts = crafts_posts(env)
+  t.eq(posts[#posts].request_options, true)
+end)
+
+test("ignoring missing ingredients starts a craft AE2 would refuse", function()
+  local env, me = options_setup({ with_options(request_for(1, GEAR), true), request_for(2, GEAR) })
+  me:add_craftable({ stack = GEAR, missing = "request failed (missing resources?)" })
+  env:start_service("craft_monitor")
+  env:run({ seconds = 5 })
+  t.eq(results_for(env, 1)[1].status, "accepted")
+  t.eq(results_for(env, 2), { { status = "failed", reason = "request failed (missing resources?)" } })
+end)
+
+test("on an older OpenComputers the options fall back to a plain request", function()
+  local env, me = options_setup({
+    with_options(request_for(1, GEAR), true, true),
+    with_options(request_for(2, PLATE), true, false),
+    with_options(request_for(3, PLATE), false, true),
+  }, { request_options = false })
+  me:add_craftable({ stack = GEAR })
+  me:add_craftable({ stack = PLATE, missing = "request failed (missing resources?)" })
+  env:start_service("craft_monitor")
+  env:run({ seconds = 6 })
+  -- Nothing was missing: made as usual.
+  t.eq(results_for(env, 1)[1].status, "accepted")
+  t.eq(results_for(env, 2), { { status = "failed", reason =
+    "request failed (missing resources?) - ignoring missing ingredients needs GTNH 2.9.3 or newer"
+    .. " (OpenComputers 1.12.72)" } })
+  t.eq(results_for(env, 3), { { status = "failed", reason = "request failed (missing resources?)" } })
+  local posts = crafts_posts(env)
+  t.eq(posts[#posts].request_options, false)
+end)
+
+test("the options are looked for on the server's probe, without requesting it", function()
+  for _, supported in ipairs({ true, false }) do
+    local probe = request_for(0, GEAR)
+    local env = t.env({ routes = {
+      ["GET /api/craft/requests/pending"] = function() return { requests = {}, options_probe = probe } end,
+    } })
+    local me = ae2.new(env, { request_options = supported })
+    me:add_cpu({ name = "CPU 1" })
+    env:start_service("craft_monitor")
+    env:run({ seconds = 6 })
+    -- Not craftable (any more): still not known.
+    local posts = crafts_posts(env)
+    t.eq(posts[#posts].request_options, nil)
+    me:add_craftable({ stack = GEAR })
+    env:run({ seconds = 8 })
+    posts = crafts_posts(env)
+    t.eq(posts[#posts].request_options, supported)
+    t.eq(#me.statuses, 0)
+    -- Known: not looked up again.
+    local looked = me.calls.getCraftable
+    env:run({ seconds = 5 })
+    t.eq(me.calls.getCraftable, looked)
+  end
+end)
+
 test("a request with no pattern fails without calling request()", function()
   local env = setup({
     ["GET /api/craft/requests/pending"] = queue({ request_for(4, GEAR) }),
@@ -492,6 +587,31 @@ test("a second kit waits for no slot: it fails while the only one is in use", fu
   t.eq(results_for(env, 24), { {
     status = "failed", reason = "every kit slot is in use by another kit - try again when one finishes" } })
   t.eq(#me.statuses, 1)
+end)
+
+test("a kit job that runs for days keeps its slot, on a CPU that can't say what it's making", function()
+  local late = false
+  local first = kit_request(26)
+  local second = kit_request(27, GLASS)
+  local env, me, iface = kit_setup({ ["GET /api/craft/requests/pending"] = function()
+    local req = first or (late and second)
+    first = nil
+    if late then second = nil end
+    return { requests = req and { req } or {} }
+  end }, { kit = { duration = 10 * 24 * 3600 } })
+  -- No Crafting Monitor: the CPU's job can't be told from its output.
+  for _, cpu in ipairs(me.cpus) do cpu.monitor = false end
+  env:start_service("craft_monitor")
+  env:run({ seconds = 10 })
+  t.eq(results_for(env, 26)[1].status, "accepted")
+  local inputs = iface.patterns[2].inputs
+  env.now = env.now + 25 * 3600
+  env:run({ seconds = 10 })
+  late = true
+  env:run({ seconds = 10 })
+  t.eq(results_for(env, 27), { {
+    status = "failed", reason = "every kit slot is in use by another kit - try again when one finishes" } })
+  t.eq(iface.patterns[2].inputs, inputs)
 end)
 
 test("a slot whose kit is still crafting isn't rewritten after a restart", function()

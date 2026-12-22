@@ -107,6 +107,16 @@ def test_a_batch_is_queued_separately(operator):
     assert all("kit_inputs" not in r for r in queued)
 
 
+@pytest.mark.parametrize("separate", [False, True])
+def test_a_batch_passes_on_the_request_options(operator, kit_slots, separate):
+    res = operator.post("/api/craft/request-batch-job", json={
+        "separate": separate, "ignore_missing": True, "lite": True, "items": [{"key": ARM, "amount": 4}]})
+    assert res.status_code == 200
+    [req] = commands.craft_requests.select(lambda r: True)
+    assert ("kit_inputs" in req) is not separate
+    assert req["ignore_missing"] is True and req["lite"] is True
+
+
 def test_one_job_needs_a_kit_slot(operator):
     res = operator.post("/api/craft/request-batch-job", json={"items": [{"key": ARM, "amount": 1}]})
     assert res.status_code == 409

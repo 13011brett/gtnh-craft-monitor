@@ -102,6 +102,39 @@ def test_craft_request_round_trip(game, client):
     assert ("POST", f"/api/craft/requests/{res.get_json()['id']}/outcome", 200) in game.requests
 
 
+@pytest.mark.parametrize("supported", [True, False])
+def test_request_options_round_trip(game, client, supported):
+    # The server names something craftable, the script reads off it
+    # whether OpenComputers has the options and says so; a request that
+    # ignores missing ingredients then starts, or on an older
+    # OpenComputers fails as it always did, saying why.
+    game.lua(
+        f"""
+        me = ae2.new(env, {{ request_options = {str(supported).lower()} }})
+        me:add_cpu({{ name = "CPU 1" }})
+        me:add_craftable({{ stack = {GEAR}, missing = "request failed (missing resources?)", duration = 100 }})
+        env:start_service("craft_monitor")
+        """
+    )
+    with state.network_lock:
+        state.network["items"] = [{"mod": "gregtech", "internal": "gt.metaitem.01", "damage": 32600, "kind": "item",
+                                   "name": "Titanium Gear", "size": 0, "isCraftable": True}]
+    game.run(8)
+    assert client.get("/api/crafts").get_json()["request_options"] is supported
+    login_as(client, "usr_operator", role="operator")
+    client.post("/api/craft/request", json={
+        "label": "Titanium Gear", "mod": "gregtech", "internal": "gt.metaitem.01", "damage": 32600, "amount": 4,
+        "ignore_missing": True, "lite": True})
+    game.run(5)
+    left = client.get("/api/craft/requests").get_json()["requests"]
+    if supported:
+        assert left == []
+        assert game.lua("return me.statuses[1].ignore_missing and me.statuses[1].lite") is True
+    else:
+        assert left[0]["status"] == "failed"
+        assert "needs GTNH 2.9.3" in left[0]["reason"]
+
+
 def test_failed_craft_request_shows_its_reason(game, client):
     game.lua(
         f"""

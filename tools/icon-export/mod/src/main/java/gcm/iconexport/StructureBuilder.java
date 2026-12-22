@@ -69,6 +69,8 @@ final class StructureBuilder {
     private final Class<?> gtTile;
     private final Method getMetaTileEntity;
     private final Method setFrontFacing;
+    /** What the two methods below are called on; null where they're static. */
+    private final Object updateManager;
     private final Method isUpdateThreadEnabled;
     private final Method setUpdateThreadEnabled;
 
@@ -79,7 +81,18 @@ final class StructureBuilder {
         getMetaTileEntity = gtTile.getMethod("getMetaTileEntity");
         setFrontFacing = Class.forName("gregtech.api.interfaces.tileentity.ITurnable")
                 .getMethod("setFrontFacing", ForgeDirection.class);
-        Class<?> updates = Class.forName("gregtech.api.threads.RunnableMachineUpdate");
+        // GregTech 5.09.54's later builds (GTNH 2.9.3) moved these from static methods on
+        // RunnableMachineUpdate to a manager its proxy holds.
+        Class<?> updates;
+        Object manager = null;
+        try {
+            updates = Class.forName("gregtech.api.threads.RunnableUpdateManager");
+            Object proxy = Class.forName("gregtech.GTMod").getField("proxy").get(null);
+            manager = proxy.getClass().getMethod("getRunnableUpdateManager").invoke(proxy);
+        } catch (ClassNotFoundException e) {
+            updates = Class.forName("gregtech.api.threads.RunnableMachineUpdate");
+        }
+        updateManager = manager;
         isUpdateThreadEnabled = updates.getMethod("isCurrentThreadEnabled");
         setUpdateThreadEnabled = updates.getMethod("setCurrentThreadEnabled", boolean.class);
     }
@@ -109,8 +122,8 @@ final class StructureBuilder {
         List<String> failed = new ArrayList<>();
         List<String> combined = new ArrayList<>();
         List<String> approximate = new ArrayList<>();
-        boolean wasEnabled = (Boolean) isUpdateThreadEnabled.invoke(null);
-        setUpdateThreadEnabled.invoke(null, false);
+        boolean wasEnabled = (Boolean) isUpdateThreadEnabled.invoke(updateManager);
+        setUpdateThreadEnabled.invoke(updateManager, false);
         try {
             for (IConstructable multi : multis) {
                 ItemStack form;
@@ -145,7 +158,7 @@ final class StructureBuilder {
             }
         } finally {
             world.clear();
-            setUpdateThreadEnabled.invoke(null, wasEnabled);
+            setUpdateThreadEnabled.invoke(updateManager, wasEnabled);
         }
         long millis = System.currentTimeMillis() - start;
         IconExportMod.LOG.info("Built {} of {} multiblocks ({} builds) in {} ms; {} failed.", out.size(),

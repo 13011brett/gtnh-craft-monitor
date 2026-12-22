@@ -13,6 +13,7 @@
 // or when the viewer ticks "on its own", each block is its own request.
 
 import { AUTH_USER, isOperator } from './auth.js';
+import { craftOptions, resetCraftOptions } from './craft-options.js';
 import { closeCraftPlan, kitPlanOpen, openKitPlan } from './craft-plan.js';
 import { hideLayout, setupLayoutView, showLayout } from './multiblock-view.js';
 import { fetchCraftRequests, showToast } from './craft-actions.js';
@@ -149,6 +150,8 @@ export function openKit(key) {
   document.getElementById('kitError').hidden = true;
   document.getElementById('kitRequestBtn').hidden = true;
   document.getElementById('kitMode').hidden = true;
+  document.getElementById('kitOptions').hidden = true;
+  resetCraftOptions();
   document.getElementById('kitTitle').textContent = 'Multiblock kit';
   document.getElementById('kitIcon').hidden = true;
   document.getElementById('kitViewBtn').hidden = true;
@@ -458,6 +461,8 @@ function updateRequestButton() {
     : reviewing && planStatus === 'loading' ? 'Loading plan…'
     : oneJob() ? `Request as one job (${n} block${n === 1 ? '' : 's'})`
       : `Request ${n} craft${n === 1 ? '' : 's'}`;
+  // With the Request button, so after the plan has shown what's missing.
+  document.getElementById('kitOptions').hidden = btn.hidden || n === 0;
   const review = document.getElementById('kitReviewBtn');
   review.hidden = !AUTH_USER || !kit?.plan_available || reviewing;
   review.disabled = n === 0 || !kitReady || submitting;
@@ -475,7 +480,7 @@ function updateRequestButton() {
 
 // What to send: the kit as one job, or each block on its own.
 function submission(list) {
-  if (!oneJob()) return { url: '/api/craft/request-batch', body: { requests: list } };
+  if (!oneJob()) return { url: '/api/craft/request-batch', body: { requests: list, ...craftOptions() } };
   const amounts = {};
   for (const r of kit.rows) {
     if (r.craftable && requestOf(r) > 0) amounts[r.key] = requestOf(r);
@@ -487,6 +492,7 @@ function submission(list) {
       count: kit.count,
       tiers: Object.fromEntries(kit.channels.map(c => [c.name, c.tier])),
       amounts,
+      ...craftOptions(),
     },
   };
 }

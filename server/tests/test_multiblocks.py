@@ -327,6 +327,14 @@ def test_a_kit_is_queued_as_one_request(client, structures, kit_slots, api_heade
     assert "kit_inputs" not in mine and "tag" not in mine
 
 
+def test_a_kit_passes_on_the_request_options(client, structures, kit_slots):
+    login_as(client, "usr_operator", role="operator")
+    res = client.post("/api/craft/request-kit", json={**kit_payload(**{KANTHAL: 11}), "ignore_missing": True})
+    assert res.status_code == 200
+    [req] = commands.craft_requests.select(lambda r: True)
+    assert req["ignore_missing"] is True and req["lite"] is False
+
+
 def test_a_block_with_more_in_stock_than_the_kit_needs_is_still_crafted(client, structures, kit_slots):
     # 40 Heat Proof Casings in stock, 16 needed, 4 more asked for: the kit
     # asks for all 40 and 4, so AE2 takes the 40 and crafts the 4.

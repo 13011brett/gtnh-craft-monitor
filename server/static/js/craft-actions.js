@@ -2,6 +2,7 @@
 
 import { evaluateAmountExpression, MAX_CRAFT_AMOUNT, TOO_MANY_TEXT } from './amount.js';
 import { AUTH_USER, closeAdminUsersModal, isOperator, closeBackupsModal, closeSettingsMenu, expireAuthentication } from './auth.js';
+import { craftOptions, requestOptionsText, resetCraftOptions } from './craft-options.js';
 import { closeCraftPlan, openCraftPlan, updateCraftPlanAmount } from './craft-plan.js';
 import { nameText } from './description.js';
 import { lastData, render } from './crafts.js';
@@ -45,6 +46,7 @@ export function openCraftRequestModal(it) {
   const batchBtn = document.getElementById('craftRequestBatchBtn');
   batchBtn.hidden = !isOperator() || !!it.variant || !['item', 'fluid'].includes(it.kind || 'item');
   batchBtn.disabled = false;
+  resetCraftOptions();
   document.getElementById('craftRequestModal').style.display = 'flex';
   // Ready to type the amount over the 1. Not on touch devices, where
   // the on-screen keyboard would cover the plan before it's asked for.
@@ -294,6 +296,7 @@ async function submitCraftRequest() {
         kind: craftRequestTarget.kind || 'item',
         variant: craftRequestTarget.variant || null,
         variant_name: craftRequestTarget.variant_name || null,
+        ...craftOptions(),
       }),
     });
     if (!res.ok) {
@@ -377,6 +380,7 @@ function renderCraftRequests() {
     const statusText = isFailed
       ? escapeHtml(r.reason || 'Request failed')
       : 'Waiting for acknowledgement…';
+    const options = requestOptionsText(r);
     const dismissBtn = isFailed
       ? `<button class="craft-request-dismiss" data-action="dismiss-request" data-request-id="${escapeHtml(r.id)}" title="Dismiss">&times;</button>`
       : '';
@@ -384,7 +388,7 @@ function renderCraftRequests() {
       <div class="craft-request-card${isFailed ? ' failed' : ''}" data-id="${escapeHtml(r.id)}">
         ${icon}
         <div class="craft-request-info">
-          <div class="craft-request-name">${escapeHtml(nameText(r.label))}${r.variant_name ? ' (' + escapeHtml(nameText(r.variant_name)) + ')' : ''} ×${r.amount}</div>
+          <div class="craft-request-name">${escapeHtml(nameText(r.label))}${r.variant_name ? ' (' + escapeHtml(nameText(r.variant_name)) + ')' : ''} ×${r.amount}${options ? ` <span class="craft-request-options">${options}</span>` : ''}</div>
           <div class="craft-request-status${isFailed ? ' failed' : ''}">${statusText}</div>
         </div>
         ${dismissBtn}
@@ -448,6 +452,8 @@ export function setupCraftDialogActions() {
       // Only the craft-request modal - cancelConfirm's primary action
       // is destructive, so Enter shouldn't accidentally trigger it,
       // and itemHistory has no single "submit" action to speak of.
+      // On a button (an option, Cancel) or a fold, Enter presses that.
+      if (e.target.closest('button, summary')) return;
       if (document.getElementById('craftRequestModal').style.display !== 'none') {
         e.preventDefault();
         submitCraftRequest();

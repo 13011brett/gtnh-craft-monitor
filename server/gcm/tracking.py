@@ -25,7 +25,7 @@ The per-CPU memory it compares against lives in gcm/state.py
 
 import time
 
-from gcm import bottlenecks, commands, eta, job_links, progress, push, state, store, webhooks
+from gcm import bottlenecks, commands, config, eta, job_links, progress, push, state, store, webhooks
 
 
 # How much faster than its observed pace a job may have gone in the gap
@@ -139,6 +139,9 @@ def _new_job_entry(started_at, seen_from_start=True):
         "outcome": None,
         # Started by a keep-in-stock target rather than a person.
         "auto": False,
+        # Its request ignored missing ingredients, so it may be waiting
+        # for some (see waiting_cpus()).
+        "ignore_missing": False,
         # The user whose request started it, when one did. Kept here, not
         # on the job the page gets: /api/crafts can be public.
         "requested_by": None,
@@ -448,7 +451,24 @@ def started_by(cpu_name):
         return None
 
 
-def start_requested_job(user_id, cpu_name, label, icon, requested_at, request_id=None, auto=False):
+def waiting_cpus():
+    """The busy CPUs whose job ignored missing ingredients and has had
+    nothing sent to a machine or come back for CRAFT_STALL_SECONDS: most
+    likely it's waiting for those ingredients, for as long as they take.
+    OC can't tell one waiting from one on a long recipe (docs/CONTEXT.md,
+    "Request options")."""
+    now = time.time()
+    with state.tracking_lock:
+        return {
+            name for name, entry in state.cpu_last_known.items()
+            if entry["ignore_missing"] and state.cpu_last_busy.get(name)
+            and now - max((max(f["pushed_at"], f["gave_at"] or 0) for f in entry["flow"].values()),
+                          default=entry["started_at"]) >= config.CRAFT_STALL_SECONDS
+        }
+
+
+def start_requested_job(user_id, cpu_name, label, icon, requested_at, request_id=None, auto=False,
+                        ignore_missing=False):
     """A browser craft request the game reports it started on cpu_name:
     pins it for the requester and records the job as started. A
     keep-in-stock target's request (auto) isn't pinned for anyone - it
@@ -490,6 +510,7 @@ def start_requested_job(user_id, cpu_name, label, icon, requested_at, request_id
         if request_id is not None:
             entry["request_id"] = request_id
         entry["auto"] = auto
+        entry["ignore_missing"] = ignore_missing
         entry["requested_by"] = None if auto else user_id
         state.cpu_last_busy[cpu_name] = True
         if not auto:

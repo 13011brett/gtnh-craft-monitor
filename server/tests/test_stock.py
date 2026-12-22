@@ -1,3 +1,5 @@
+import time
+
 import pytest
 
 from gcm import commands, config, push, state, store
@@ -199,6 +201,35 @@ class TestRestock:
         scan(operator, api_headers, scanned(IRON, 40))
         assert auto_requests() == []
         assert rules(operator)["targets"][0]["status"] == "crafting"
+
+    def _request_ignoring_missing(self, operator, api_headers, **options):
+        # Accepted on B0, the CPU cpus() makes the first busy item on.
+        cpus(operator, api_headers)
+        res = operator.post("/api/craft/request", json={**IRON, "amount": 1, **options})
+        game_result(operator, api_headers, res.get_json()["id"], status="accepted", cpu_name="B0")
+        cpus(operator, api_headers, busy=[IRON])
+
+    @pytest.mark.parametrize("options, requested", [({"ignore_missing": True}, 1), ({}, 0)])
+    def test_a_job_waiting_for_missing_ingredients_doesnt_hold_it_off(self, operator, api_headers, options, requested):
+        set_target(operator)
+        self._request_ignoring_missing(operator, api_headers, **options)
+        state.cpu_last_known["B0"]["started_at"] -= config.CRAFT_STALL_SECONDS
+        scan(operator, api_headers, scanned(IRON, 40))
+        assert len(auto_requests()) == requested
+        assert rules(operator)["targets"][0]["status"] == ("requested" if requested else "crafting")
+
+    def test_a_job_ignoring_missing_ingredients_holds_it_off_while_it_moves(self, operator, api_headers):
+        set_target(operator)
+        self._request_ignoring_missing(operator, api_headers, ignore_missing=True)
+        entry = state.cpu_last_known["B0"]
+        entry["started_at"] -= config.CRAFT_STALL_SECONDS
+        entry["flow"]["a step"] = {"pending": 1, "active": 1, "pushed_at": time.time() - config.CRAFT_STALL_SECONDS,
+                                   "out_since": 0, "gave_at": time.time()}
+        scan(operator, api_headers, scanned(IRON, 40))
+        assert auto_requests() == []
+        entry["flow"]["a step"]["gave_at"] -= config.CRAFT_STALL_SECONDS
+        scan(operator, api_headers, scanned(IRON, 40))
+        assert len(auto_requests()) == 1
 
     def test_not_when_a_job_made_it_during_the_scan(self, operator, api_headers):
         # The scan may have counted the item before that job's output

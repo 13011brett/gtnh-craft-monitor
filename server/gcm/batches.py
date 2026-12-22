@@ -139,7 +139,7 @@ def job_name(rows):
     return f"{mctext.plain(first['name'])} batch"
 
 
-def queue_job(user_id, rows, source="manual"):
+def queue_job(user_id, rows, source="manual", options=None):
     """Queues described rows as one job; returns (request id, name).
 
     AE2 takes a pattern's inputs from storage first and crafts only the
@@ -152,14 +152,14 @@ def queue_job(user_id, rows, source="manual"):
     inputs = [{**r, "amount": r["have"] + r["amount"]} for r in rows]
     name = job_name(rows)
     req_id = commands.queue_pattern_job(user_id, name, first["mod"], first["internal"], first["damage"], inputs,
-                                        source)
+                                        source, options)
     return req_id, commands.kit_label(name)
 
 
-def queue_separately(user_id, rows, source="manual"):
+def queue_separately(user_id, rows, source="manual", options=None):
     """Queues each described row as its own craft; returns their ids."""
     return [
         commands.queue_craft(user_id, mctext.plain(r["name"]), r["mod"], r["internal"], r["damage"], r["amount"],
-                             r["kind"], source=source)
+                             r["kind"], source=source, options=options)
         for r in rows
     ]

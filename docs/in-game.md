@@ -90,6 +90,9 @@ The rest:
   installer also needs `raw.githubusercontent.com` and `api.github.com`.
 - For craft requests, GTNH 2.9.0-beta-2 or later: they use OpenComputers'
   `getCraftable()`, added in 1.12.47.
+- For **Ignore missing** and **Lite crafting** on craft requests,
+  GTNH 2.9.3 or later, which has OpenComputers 1.12.72 (on a daily or
+  experimental build, 1.13.3). Everything else works without it.
 - `allowItemStackNBTTags=true` (under `integration.vanilla`) in
   `OpenComputers.cfg`, which is GTNH's default. Items that share an id but
   differ in NBT (seeds with different stats, bees of one species) are then
