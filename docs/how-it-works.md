@@ -160,6 +160,13 @@ in exactly the case where an error must be shown.
 
 Fluids are requested by their Forge name, through the same `getCraftable()`.
 
+`request()` can start a craft with ingredients missing, or plan it with AE2's
+lite calculation, since OpenComputers 1.12.72. An older version takes the same
+call and silently ignores both, so `craft_monitor.lua` looks for them in the
+method's documentation first. Where they're missing it makes a plain request
+instead: that still works if nothing is missing, and if AE2 refuses it, the
+reason says which version ignoring missing ingredients needs.
+
 Requesting an item that differs from others only in NBT crafts that
 variant: `getCraftable()` finds the pattern making exactly that stack, NBT
 included. The NBT comes from the last network scan, so a variant that hasn't

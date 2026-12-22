@@ -1874,6 +1874,26 @@ async function main() {
     await waitFor('still open after a drag out', `visible($('#craftRequestModal'))`);
     await evaluate(`typeInto('#craftRequestAmount', '4+3*2')`);
     await waitFor('amount preview', `/\\b10\\b/.test($('#craftRequestAmountPreview').textContent)`);
+    // AE2's options: fixed off until the game says its OpenComputers has
+    // them. Ignore missing is for this request, lite is remembered.
+    const option = id => `$('#craftRequestModal [data-option="${id}"]')`;
+    await waitFor('options off', `${option('lite')}.disabled && ${option('ignore_missing')}.disabled
+      && $('#craftRequestModal .craft-options-note').textContent.includes('GTNH 2.9.3')`);
+    await postCrafts(base, true, false, { request_options: true });
+    await waitFor('options on offer', `!${option('lite')}.disabled && !$('#craftRequestModal .craft-options-note')`);
+    await click(option('ignore_missing'));
+    await click(option('lite'));
+    await waitFor('both on', `$$('#craftRequestModal [data-option][aria-pressed="true"]').length === 2
+      && $('#craftRequestModal .craft-options-note').textContent.startsWith('Starts even if ingredients are missing')
+      && $('#craftRequestModal .craft-options-note').textContent.includes('Plans much faster')`);
+    // Enter on an option presses it, rather than sending the request.
+    for (const on of ['false', 'true']) {
+      await evaluate(`${option('ignore_missing')}.focus(), true`);
+      const ev = { key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13 };
+      await cdp.send('Input.dispatchKeyEvent', { type: 'keyDown', ...ev, text: '\r' });
+      await cdp.send('Input.dispatchKeyEvent', { type: 'keyUp', ...ev });
+      await waitFor('Enter toggles the option', `visible($('#craftRequestModal')) && ${option('ignore_missing')}.ariaPressed === '${on}'`);
+    }
     await click(`$('#craftRequestSubmitBtn')`);
     await waitFor('craft dialog closed', `!visible($('#craftRequestModal'))`);
   });
@@ -2115,6 +2135,8 @@ async function main() {
     await evaluate(`openItem('Iron Ingot'), true`);
     await click(`$('#itemHistoryCraftBtn')`);
     await waitFor('craft dialog', `visible($('#craftRequestModal'))`);
+    await waitFor('lite remembered, ignore missing not', `$('#craftRequestModal [data-option="lite"]').ariaPressed === 'true'
+      && $('#craftRequestModal [data-option="ignore_missing"]').ariaPressed === 'false'`);
     await evaluate(`typeInto('#craftRequestAmount', '2k')`);
     await evaluate(`pressKey('Enter'), true`);
     await waitFor('submitted by Enter', `!visible($('#craftRequestModal'))`);
@@ -2123,6 +2145,8 @@ async function main() {
 
   step('failed craft requests can be dismissed', async () => {
     await waitFor('two requests pending', `$$('#craftRequestsSection .craft-request-card').length === 2`);
+    await waitFor('cards name their options', `$$('#craftRequestsSection .craft-request-options').map(e => e.textContent).join()
+      === 'lite,ignoring missing · lite'`);
     const { data } = await api(base, 'GET', '/api/craft/requests/pending', undefined, { 'X-API-Key': API_KEY });
     for (const r of data.requests) {
       await api(base, 'POST', `/api/craft/requests/${r.id}/result`, { status: 'failed', reason: 'e2e says no' }, { 'X-API-Key': API_KEY });
@@ -4317,6 +4341,8 @@ async function main() {
       };
       return true;
     })()`);
+    await postCrafts(base, true, false, { kit_slots: 1, request_options: true });
+    await waitFor('no options before the plan', `!visible($('#batchOptions')) && !$('#batchOptions [data-option="lite"]').disabled`);
     await click(`$('#batchReviewBtn')`);
     await waitFor('planned together', `visible($('#batchReview #craftPlan')) && !$('#batchRequestBtn').disabled
       && $('#batchReviewSummary').textContent === '1 item to craft · As one job'
@@ -4325,9 +4351,14 @@ async function main() {
     await waitFor('Escape goes back to the batch', `visible($('#batchConfiguration')) && visible($('#batchModal'))`);
     await click(`$('#batchReviewBtn')`);
     await waitFor('reviewed again', `visible($('#batchReview #craftPlan')) && !$('#batchRequestBtn').disabled`);
+    await waitFor('options by the Request button', `visible($('#batchOptions'))`);
+    await click(`$('#batchOptions [data-option="ignore_missing"]')`);
+    await click(`$('#batchOptions [data-option="lite"]')`);
+    await waitFor('both options on', `$$('#batchOptions [aria-pressed="true"]').length === 2`);
     await click(`$('#batchRequestBtn')`);
     await waitFor('requested as one job', `!visible($('#batchModal')) && window.batchSends.length === 1
       && !window.batchSends[0].separate && window.batchSends[0].items[0].amount === 20
+      && window.batchSends[0].ignore_missing === true && window.batchSends[0].lite === true
       && window.batchSends[0].items[0].key === 'minecraft|iron_ingot|0|item'
       && $('#toastContainer').textContent.includes('Requested Iron Ingot batch kit as one job')
       && $('#networkBatchButton button').textContent === 'Batch'`);

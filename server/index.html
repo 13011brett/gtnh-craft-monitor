@@ -253,6 +253,7 @@
       <label class="modal-label">Quantity</label>
       <input type="number" id="craftRequestAmount" class="modal-amount-input" value="1" min="1" step="1" spellcheck="false">
       <div id="craftRequestAmountPreview" class="modal-amount-preview" style="display:none;"></div>
+      <div class="craft-options" data-craft-options></div>
       <div id="craftPlan" class="craft-plan" hidden>
         <div class="craft-plan-head">
           <div class="range-buttons craft-plan-views">
@@ -503,10 +504,13 @@
       </div>
       <div id="kitError" class="modal-error" hidden></div>
       <div class="kit-actions">
-        <div id="kitMode" class="agent-settings kit-mode" hidden>
-          <label class="agent-setting"><input type="checkbox" id="kitSeparate" aria-describedby="kitModeLine">
-            <span>Craft each material separately</span></label>
-          <div class="modal-note" id="kitModeLine"></div>
+        <div class="kit-settings">
+          <div id="kitMode" class="agent-settings kit-mode" hidden>
+            <label class="agent-setting"><input type="checkbox" id="kitSeparate" aria-describedby="kitModeLine">
+              <span>Craft each material separately</span></label>
+            <div class="modal-note" id="kitModeLine"></div>
+          </div>
+          <div id="kitOptions" class="craft-options" data-craft-options hidden></div>
         </div>
         <div class="modal-buttons">
           <button class="modal-btn secondary" id="kitBatchBtn" data-action="kit-add-to-batch" hidden title="Request these blocks later with other items, planned together">Add to batch</button>
@@ -551,10 +555,13 @@
       <div id="batchProblem" class="modal-note batch-problem" hidden></div>
       <div id="batchError" class="modal-error" hidden></div>
       <div class="kit-actions">
-        <div id="batchMode" class="agent-settings kit-mode" hidden>
-          <label class="agent-setting"><input type="checkbox" id="batchSeparate" aria-describedby="batchModeLine">
-            <span>Craft each item separately</span></label>
-          <div class="modal-note" id="batchModeLine"></div>
+        <div class="kit-settings">
+          <div id="batchMode" class="agent-settings kit-mode" hidden>
+            <label class="agent-setting"><input type="checkbox" id="batchSeparate" aria-describedby="batchModeLine">
+              <span>Craft each item separately</span></label>
+            <div class="modal-note" id="batchModeLine"></div>
+          </div>
+          <div id="batchOptions" class="craft-options" data-craft-options hidden></div>
         </div>
         <div class="modal-buttons">
           <button class="modal-btn secondary" id="batchClearBtn" data-action="batch-clear" hidden>Clear</button>

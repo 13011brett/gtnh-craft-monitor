@@ -45,6 +45,10 @@ crafts = {
     # Whether it can write fluids into a kit pattern (a batch with
     # fluids as one job); False from one too old to say.
     "kit_fluids": False,
+    # Whether its OpenComputers can ignore missing ingredients and use
+    # lite crafting (1.12.72+); None until it says, or from a
+    # craft_monitor.lua too old to.
+    "request_options": None,
 }
 
 
@@ -60,6 +64,13 @@ def kit_fluids():
     pattern."""
     with crafts_lock:
         return bool(crafts["kit_fluids"])
+
+
+def request_options():
+    """Whether the game's craft requests can ignore missing ingredients
+    and use lite crafting: None when it hasn't said."""
+    with crafts_lock:
+        return crafts["request_options"]
 
 
 # ---------------------------------------------------------------------
@@ -206,6 +217,7 @@ def reset():
         crafts["poll_seconds"] = None
         crafts["kit_slots"] = None
         crafts["kit_fluids"] = False
+        crafts["request_options"] = None
     with network_lock:
         network_buffer.clear()
         network_tag_buffer.clear()

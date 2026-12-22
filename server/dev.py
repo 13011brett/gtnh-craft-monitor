@@ -1356,11 +1356,13 @@ class FakeComputer:
 
 
 class FakeGame:
-    def __init__(self, app, stock=None, terminal=True):
+    def __init__(self, app, stock=None, terminal=True, request_options=True):
         self.client = app.test_client()
         # Without an ME Interface Terminal no patterns are read, and the
         # network scan says so.
         self.terminal = terminal
+        # Whether its OpenComputers can ignore missing ingredients.
+        self.request_options = request_options
         self.cpus = [Cpu("M00", 131072, 256), Cpu("a00", 16384, 16), Cpu("a01", 16384, 16),
                      Cpu("a02", 16384, 16, monitor=False), Cpu("a01", 16384, 16), Cpu("B01", 65536, 64),
                      Cpu("T00", 65536, 64), Cpu("T01", 65536, 64), Cpu("", 4096, 4), Cpu("", 4096, 1)]
@@ -1406,7 +1408,8 @@ class FakeGame:
         self.answer_requests()
         # Two kit slots: multiblock kits can be requested as one job.
         self.call("POST", "/api/crafts", {"source": "me_controller", "poll_seconds": TICK_SECONDS,
-                                          "kit_slots": 2, "kit_fluids": True, "jobs": [cpu.report() for cpu in self.cpus]})
+                                          "kit_slots": 2, "kit_fluids": True,
+                                          "request_options": self.request_options, "jobs": [cpu.report() for cpu in self.cpus]})
         stored, trend = power_reading(time.time())
         self.call("POST", "/api/power", {"stored": stored, "capacity": CAPACITY, "poll_seconds": TICK_SECONDS, **trend})
         name, capacity, lag = BATTERIES
@@ -1442,7 +1445,8 @@ class FakeGame:
                 self.call("POST", f"/api/craft/requests/{req['id']}/result",
                           {"status": "failed", "reason": "no free crafting CPU"})
                 continue
-            if req["label"] in FAILS:
+            # As AE2 does, ignoring missing ingredients starts it anyway.
+            if req["label"] in FAILS and not (self.request_options and req["ignore_missing"]):
                 self.call("POST", f"/api/craft/requests/{req['id']}/result",
                           {"status": "failed", "reason": FAILS[req["label"]]})
                 continue
@@ -1585,7 +1589,7 @@ def run(args, data_dir):
     if fresh:
         seed_stock_rules(stock)
 
-    game = FakeGame(app, stock, terminal=not args.no_terminal)
+    game = FakeGame(app, stock, terminal=not args.no_terminal, request_options=not args.old_oc)
     game.tick()  # data in place before the first page load
     threading.Thread(target=game.run_forever, daemon=True).start()
 
@@ -1609,6 +1613,9 @@ def main():
     parser.add_argument("--data-dir", help="keep data here between runs (default: a temp dir)")
     parser.add_argument("--no-icons", action="store_true", help="run without game data")
     parser.add_argument("--open", action="store_true", help="open the page in a browser")
+    parser.add_argument("--old-oc", action="store_true",
+                        help="an OpenComputers before 1.12.72: requests can't ignore missing ingredients or use "
+                             "lite crafting")
     parser.add_argument("--no-terminal", action="store_true",
                         help="no ME Interface Terminal: no patterns, so no crafting plan or job tree")
     parser.add_argument("--prerelease", action="store_true",

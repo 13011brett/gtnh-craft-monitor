@@ -6,6 +6,7 @@ import { AUTH_USER, expireAuthentication, isOperator } from './auth.js';
 import { refreshCraftHistory } from './craft-history.js';
 import { refreshCraftStats } from './craft-stats.js';
 import { openCancelConfirmModal, pendingCancelCpus } from './craft-actions.js';
+import { setCraftOptionsSupport } from './craft-options.js';
 import { ingredientCount, openIngredientsModal, refreshIngredientsModal } from './ingredients.js';
 import { afterCraftsRender, isLinkedJob } from './job-link.js';
 import { nameText } from './description.js';
@@ -400,6 +401,7 @@ async function fetchCrafts() {
   craftsEtag = res.headers.get('ETag');
   lastData = data;
   lastFetchAt = Date.now();
+  setCraftOptionsSupport(data.request_options);
   return true;
 }
 

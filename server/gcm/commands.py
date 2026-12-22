@@ -230,13 +230,22 @@ def craft_request_error(label, internal, amount, kind, variant, mod=None):
     return None
 
 
+def request_options(payload):
+    """The AE2 options a request from the page asks for, as the queue_*
+    functions take them: ignore_missing starts the craft even if
+    ingredients are missing, lite plans it with AE2's faster, simpler
+    calculation. craft_monitor.lua makes a plain request where
+    OpenComputers is too old for them (state.request_options)."""
+    return {"ignore_missing": payload.get("ignore_missing") is True, "lite": payload.get("lite") is True}
+
+
 def queue_craft(user_id, label, mod, internal, damage, amount, kind, variant=None,
-                variant_name=None, source="manual", target_key=None):
+                variant_name=None, source="manual", target_key=None, options=None):
     """Queues a craft request for craft_monitor.lua and writes its history
     row; returns its id. source is "manual" for one made on the page,
     "assistant" for one an AI assistant made through /mcp, or
     "auto" for a keep-in-stock target's (target_key: that target's item
-    key)."""
+    key). options: request_options()'s, None for neither."""
     created_at = time.time()
     return craft_requests.add(
         {
@@ -254,6 +263,7 @@ def queue_craft(user_id, label, mod, internal, damage, amount, kind, variant=Non
             "variant": variant,
             "variant_name": str(variant_name) if variant_name else None,
             "tag": inventory.variant_tag(mod, internal, damage, kind, variant),
+            **(options or request_options({})),
             "source": source,
             "target_key": target_key,
             # status: pending -> accepted (removed from list, real pin
@@ -279,13 +289,13 @@ def kit_label(name, n=1):
     return f"{name} kit" if n == 1 else f"{name} kit #{n}"
 
 
-def queue_kit(user_id, name, mod, internal, damage, inputs, source="manual"):
+def queue_kit(user_id, name, mod, internal, damage, inputs, source="manual", options=None):
     """Queues a multiblock kit as ONE craft request (queue_pattern_job):
     its output is the controller, named "<name> kit"."""
-    return queue_pattern_job(user_id, name, mod, internal, damage, inputs, source)
+    return queue_pattern_job(user_id, name, mod, internal, damage, inputs, source, options)
 
 
-def queue_pattern_job(user_id, name, mod, internal, damage, inputs, source="manual"):
+def queue_pattern_job(user_id, name, mod, internal, damage, inputs, source="manual", options=None):
     """Queues several items as ONE craft request (a multiblock kit, a
     batch): craft_monitor.lua rewrites a kit pattern in the base's kit
     interface so its inputs are `inputs` ([{mod, internal, damage,
@@ -322,6 +332,7 @@ def queue_pattern_job(user_id, name, mod, internal, damage, inputs, source="manu
             "tag": names[0]["tag"],
             "kit_names": names,
             "kit_inputs": [_kit_input(i) for i in inputs],
+            **(options or request_options({})),
             "source": source,
             "target_key": None,
             "reason": None,

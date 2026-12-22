@@ -796,6 +796,25 @@ keep-in-stock target to below it, a **stock rules** button beside the views
 lists those items. An item that was already below its rule isn't listed,
 since the plan didn't cause it.
 
+Under the amount are the two options from AE2's own request screen:
+
+- **Ignore missing** starts the craft even if ingredients are missing. The
+  job makes what it can and waits for the rest to reach the network. It's
+  for one request, and off again the next time you open a dialog. While the
+  job runs, what it's waiting for is listed with the items being crafted, as
+  AE2 reports both the same way.
+- **Lite crafting** has AE2 use its much faster, simpler calculation, for
+  crafts that take minutes to plan. It uses one pattern per item, without
+  ore-dictionary substitutions or pattern priorities, so a craft that needs
+  those may be refused. The page remembers the choice in this browser. Off
+  means your network's own setting, which a Network Tool can turn on for
+  everything.
+
+Multiblock kits and batches have the same two beside their Request button.
+They need GTNH 2.9.3 or newer (see
+[In-game setup](in-game.md)); with an older one they're greyed out and say
+so. The plan shown is the same with either option on.
+
 The plan is the server's estimate from your patterns and the last network
 scan, worked out the way GTNH's AE2 plans (see
 [The crafting plan](how-it-works.md#the-crafting-plan)). AE2 may still
@@ -1015,7 +1034,9 @@ default) in between.
 
 A target holds off while a craft for it is already under way: its own request
 waiting on the game, a CPU busy making the item, or a job that finished making
-it during the scan. It only starts a craft while more than
+it during the scan. A job started with **Ignore missing** stops counting once
+nothing in it has moved for `CRAFT_STALL_SECONDS` (10 minutes by default),
+since it may wait for its ingredients for days. A target only starts a craft while more than
 `AUTOCRAFT_KEEP_IDLE_CPUS` crafting CPUs are idle, so some stay free for
 requests made by hand. When CPUs are short, the emptiest items go first. If a
 craft fails (usually missing ingredients), the target waits

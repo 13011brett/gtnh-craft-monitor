@@ -11,7 +11,7 @@ Two-sided auth:
 
 from flask import Blueprint, g, jsonify
 
-from gcm import auth, batches, commands, mctext, multiblocks, patterns, request_body, state, stock, store, tracking
+from gcm import auth, batches, commands, inventory, mctext, multiblocks, patterns, request_body, state, stock, store, tracking
 
 
 bp = Blueprint("craft_requests", __name__)
@@ -42,7 +42,8 @@ def craft_request_post():
         return jsonify({"error": error}), 400
 
     req_id = commands.queue_craft(
-        user_id, label, mod, internal, damage, int(amount), kind, variant, variant_name
+        user_id, label, mod, internal, damage, int(amount), kind, variant, variant_name,
+        options=commands.request_options(payload),
     )
     return jsonify({"ok": True, "id": req_id})
 
@@ -52,8 +53,9 @@ def craft_request_post():
 @auth.operator_required
 def craft_request_batch_post():
     """Several craft requests at once (a multiblock kit's): {requests:
-    [{label, mod, internal, damage, amount}]}, all items. Each is queued
-    as its own request, as if made one by one; none is if any is wrong."""
+    [{label, mod, internal, damage, amount}], ignore_missing, lite}, all
+    items. Each is queued as its own request, as if made one by one; none
+    is if any is wrong."""
     payload = request_body.json_object()
     rows = payload.get("requests")
     if not isinstance(rows, list) or not rows:
@@ -69,7 +71,7 @@ def craft_request_batch_post():
             return jsonify({"error": f"{row.get('label') or f'request {i + 1}'}: {error}"}), 400
     ids = [
         commands.queue_craft(g.user["id"], row["label"], row.get("mod"), row["internal"], row.get("damage"),
-                             int(row["amount"]), "item")
+                             int(row["amount"]), "item", options=commands.request_options(payload))
         for row in rows
     ]
     return jsonify({"ok": True, "ids": ids})
@@ -81,7 +83,8 @@ def craft_request_batch_post():
 def craft_request_kit_post():
     """A multiblock kit as one craft job (commands.queue_kit): {key,
     count, tiers: {channel: tier}, amounts: {row key: how many to
-    craft}}, the kit's rows as /api/multiblocks/kit gives them.
+    craft}, ignore_missing, lite}, the kit's rows as
+    /api/multiblocks/kit gives them.
 
     AE2 takes a pattern's inputs from storage first and crafts only the
     rest, so each input is what's in stock of the block plus how many to
@@ -121,7 +124,8 @@ def craft_request_kit_post():
     controller = result["controller"]
     mod, internal, damage = controller["key"].rsplit(":", 2)
     # The damage as a number: OC reads a stack's damage only as one.
-    req_id = commands.queue_kit(g.user["id"], mctext.plain(controller["name"]), mod, internal, int(damage), inputs)
+    req_id = commands.queue_kit(g.user["id"], mctext.plain(controller["name"]), mod, internal, int(damage), inputs,
+                                options=commands.request_options(payload))
     return jsonify({"ok": True, "id": req_id})
 
 
@@ -178,9 +182,9 @@ def batch_add_post():
 @auth.operator_required
 def craft_request_batch_job_post():
     """Requests a batch (gcm/batches.py): {items: [{key, amount}],
-    separate: bool}, the rows the player reviewed - as one job, or each
-    as its own craft with separate. The account's batch is emptied once
-    they're queued."""
+    separate: bool, ignore_missing, lite}, the rows the player reviewed -
+    as one job, or each as its own craft with separate. The account's
+    batch is emptied once they're queued."""
     payload = request_body.json_object()
     separate = payload.get("separate") is True
     rows, error = batches.parse(payload.get("items"))
@@ -192,11 +196,12 @@ def craft_request_batch_job_post():
         status = 409 if not separate and not state.kit_slots() else 400
         return jsonify({"error": error}), status
     user_id = g.user["id"]
+    options = commands.request_options(payload)
     if separate:
-        ids = batches.queue_separately(user_id, rows)
+        ids = batches.queue_separately(user_id, rows, options=options)
         answer = {"ok": True, "ids": ids}
     else:
-        req_id, label = batches.queue_job(user_id, rows)
+        req_id, label = batches.queue_job(user_id, rows, options=options)
         answer = {"ok": True, "id": req_id, "label": label}
     store.batches.save(user_id, [])
     return jsonify(answer)
@@ -236,7 +241,14 @@ def craft_request_dismiss(req_id):
 @auth.api_key_required
 def craft_requests_pending():
     # Lua polling for work - every user's pending requests at once.
-    return jsonify({"requests": commands.craft_requests.claim_pending()})
+    answer = {"requests": commands.craft_requests.claim_pending()}
+    # Until the script has said whether its requests can ignore missing
+    # ingredients: something craftable for it to find that out from.
+    if state.request_options() is None:
+        probe = inventory.some_craftable()
+        if probe:
+            answer["options_probe"] = probe
+    return jsonify(answer)
 
 
 def kit_label_used(req_id, label):
@@ -282,6 +294,7 @@ def craft_request_result(req_id):
             req["user_id"], cpu_name, req.get("label"), req.get("icon"), req["created_at"],
             request_id=req_id if payload.get("watching") is True else None,
             auto=auto,
+            ignore_missing=req.get("ignore_missing") is True,
         )
 
     return jsonify({"ok": True})

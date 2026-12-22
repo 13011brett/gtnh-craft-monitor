@@ -226,6 +226,11 @@ local watched, ended = {}, {}
 local kitSlots = {}
 local kitSlotsLookedAt = nil
 
+-- Whether this OpenComputers' request() can ignore missing ingredients
+-- and use lite crafting (see note_request_options()): nil until a
+-- craftable has been looked at. The report says so once it's known.
+local requestOptions = nil
+
 -- A CPU's storage or coprocessors: a number within +-2^53, or 0. NaN
 -- (which fails both comparisons) would break table.sort's comparison
 -- below, and a float past 2^63 has no integer for size_label's %d.
@@ -444,7 +449,11 @@ local function post_report(source, jobs)
     -- kit_fluids: this script writes fluids into a kit pattern too (a
     -- batch's, as one job).
     local kits = kitSlotsLookedAt and (',"kit_slots":' .. #kitSlots .. ',"kit_fluids":true') or ""
-    return '{"source":' .. json_encode(source) .. ',"poll_seconds":' .. json_encode(CONFIG.POLL_SECONDS) .. kits
+    -- request_options: whether a request can ignore missing ingredients
+    -- or use lite crafting; left out until that's known.
+    local options = requestOptions ~= nil and (',"request_options":' .. tostring(requestOptions)) or ""
+    return '{"source":' .. json_encode(source) .. ',"poll_seconds":' .. json_encode(CONFIG.POLL_SECONDS)
+      .. kits .. options
       .. ',"jobs":[' .. table.concat(jobs, ",") .. "]}"
   end)
   -- Emptied rather than left to the caller: it's the body's size again,
@@ -562,6 +571,44 @@ local function find_craftable(me, reqData)
   if not ok then return nil, tostring(craftable) end
   if not craftable then return nil, reason or "no matching craftable pattern found" end
   return craftable
+end
+
+-- request([amount[, prioritizePower[, cpuName[, ignoreMissing[, lite]]]]]):
+-- the last two came with OpenComputers 1.12.72 (GTNH 2.9.3) and, on the
+-- 1.13 line, 1.13.3. One without them takes
+-- the call but ignores them without a word, so whether they're there is
+-- read from the method's documentation, which is what tostring() of a
+-- method gives. Only a craftable has the method; until a request brings
+-- one, the server names something craftable to look at (options_probe).
+local function note_request_options(craftable)
+  if requestOptions ~= nil then return end
+  local ok, doc = pcall(tostring, craftable.request)
+  if ok then requestOptions = doc:find("ignoreMissing", 1, true) ~= nil end
+end
+
+-- Asks AE2 for the craft with the request's options: ignore_missing
+-- starts it even if ingredients are missing, lite plans it with AE2's
+-- faster calculation. On an OpenComputers without them it's a plain
+-- request, which AE2 may still accept. As pcall() returns.
+local function request_craft(craftable, reqData)
+  local ignoreMissing, lite = reqData.ignore_missing == true, reqData.lite == true
+  if not requestOptions or not (ignoreMissing or lite) then
+    return pcall(craftable.request, reqData.amount)
+  end
+  -- true and "" are the defaults: prioritize power, any CPU. lite is
+  -- left out rather than false, which would turn it off on a network
+  -- set to use it for everything.
+  if lite then return pcall(craftable.request, reqData.amount, true, "", ignoreMissing, true) end
+  return pcall(craftable.request, reqData.amount, true, "", ignoreMissing)
+end
+
+-- Why a request failed, saying so when it was asked to ignore missing
+-- ingredients and couldn't.
+local function failure_reason(reason, ignoreMissing)
+  if ignoreMissing and not requestOptions then
+    return reason .. " - ignoring missing ingredients needs GTNH 2.9.3 or newer (OpenComputers 1.12.72)"
+  end
+  return reason
 end
 
 -- ---------------------------------------------------------------------
@@ -907,11 +954,23 @@ local function request_outcome(status)
   return nil
 end
 
--- Lets go of slots whose request failed or whose job ended.
+-- Whether a CraftingStatus says its job is still running: neither call
+-- failed, and neither says it ended.
+local function request_running(status)
+  local okC, cancelled = pcall(status.isCanceled)
+  local okD, done = pcall(status.isDone)
+  return okC and okD and cancelled == false and done == false
+end
+
+-- Lets go of slots whose request failed or whose job ended. A job known
+-- to be running keeps its slot however long it takes (one ignoring
+-- missing ingredients can wait for days): rewriting its pattern would
+-- leave it waiting forever. The cap is for one that can't say.
 local function release_kit_holds(now)
   for key, hold in pairs(kitHolds) do
     if hold.done or (hold.status and request_outcome(hold.status))
-        or now - hold.since > OUTCOME_MAX_WATCH_SECONDS then
+        or (now - hold.since > OUTCOME_MAX_WATCH_SECONDS
+          and not (hold.status and request_running(hold.status))) then
       kitHolds[key] = nil
     end
   end
@@ -930,6 +989,10 @@ local function run_craft_request_loop(me)
     -- Pick up any new pending requests.
     do
       local pendingResp = craft_get_json("/requests/pending")
+      if pendingResp and pendingResp.options_probe and requestOptions == nil then
+        local craftable = find_craftable(me, pendingResp.options_probe)
+        if craftable then note_request_options(craftable) end
+      end
       if pendingResp and pendingResp.requests then
         for _, reqData in ipairs(pendingResp.requests) do
           if not tracked[reqData.id] then
@@ -947,12 +1010,13 @@ local function run_craft_request_loop(me)
               })
             else
               local before = snapshot_cpu_busy(me)
-              local reqOk, status = pcall(craftable.request, reqData.amount)
+              note_request_options(craftable)
+              local reqOk, status = request_craft(craftable, reqData)
               if not reqOk then
                 if kitKey then kitHolds[kitKey] = nil end
                 craft_post_json("/requests/" .. reqData.id .. "/result", {
                   status = "failed",
-                  reason = tostring(status),
+                  reason = failure_reason(tostring(status), reqData.ignore_missing == true),
                   label = kitLabel,
                 })
               else
@@ -968,6 +1032,7 @@ local function run_craft_request_loop(me)
                   tag = not kitKey and reqData.tag or nil,
                   kitKey = kitKey,
                   kitLabel = kitLabel,
+                  ignoreMissing = reqData.ignore_missing == true,
                 }
               end
             end
@@ -1053,7 +1118,7 @@ local function run_craft_request_loop(me)
       if failOk and failed then
         craft_post_json("/requests/" .. reqId .. "/result", {
           status = "failed",
-          reason = tostring(failReason or "request failed"),
+          reason = failure_reason(tostring(failReason or "request failed"), entry.ignoreMissing),
           label = entry.kitLabel,
         })
       else

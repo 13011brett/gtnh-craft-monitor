@@ -5,6 +5,7 @@ itself is in gcm/state.py; the HTTP side is routes/network.py."""
 
 import hashlib
 import logging
+import random
 import secrets
 import sys
 import threading
@@ -510,6 +511,25 @@ def describe(key):
     with state.network_lock:
         items = state.network["items"]
     return next((it for it in items if store.items.key_of(it) == key), None)
+
+
+# How many items some_craftable() looks at: the game polls it every
+# second or so, so one that finds nothing is soon tried again.
+CRAFTABLE_SAMPLE = 200
+
+
+def some_craftable():
+    """A random item the last scan found craftable, as a craft request
+    names one ({kind, mod, internal, damage}), or None. Random, as a
+    pattern may be gone since."""
+    with state.network_lock:
+        items = state.network["items"]
+        for it in random.sample(items, min(CRAFTABLE_SAMPLE, len(items))):
+            kind = it.get("kind") or "item"
+            # Not an NBT variant: those need their tag to be found.
+            if it.get("isCraftable") and not it.get("variant") and kind in ("item", "fluid"):
+                return {"kind": kind, "mod": it.get("mod"), "internal": it["internal"], "damage": it.get("damage")}
+    return None
 
 
 def variant_tag(mod, internal, damage, kind, variant):

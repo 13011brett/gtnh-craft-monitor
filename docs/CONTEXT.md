@@ -1037,6 +1037,37 @@ requests that. What it found on the way:
 - OC compresses a CPU's output NBT its own way, so the job is matched to
   its CPU by item, not by tag.
 
+**Request options (ignore missing, lite) are detected, not assumed.**
+`request()`'s `ignoreMissing` and `lite` arguments came with
+GTNewHorizons/OpenComputers#246 (1.13.3-GTNH), backported in #250 to
+1.12.72-GTNH, which GTNH 2.9.3 ships. So a version number wouldn't do:
+1.13.0 to 1.13.2 lack them. OC drops extra arguments without an error, so an older
+one would look like it worked. `tostring()` of a method gives its `@Callback`
+doc, which names them (`note_request_options()`). Only a Craftable has the
+method, and `getCraftables()` walks and converts the whole network to get
+one, so until the script has reported `request_options` the server puts a
+random craftable item from the last scan in the `/pending` answer
+(`options_probe`, `inventory.some_craftable()`) and the script looks that one
+up with `getCraftable()`. The page keeps the buttons disabled unless it's
+true; None means a script too old to say, or not looked yet. The server
+passes the options on whatever the game said, as the script has the last
+word. Some choices:
+- `lite` is left out rather than sent as false: false would turn it off on
+  a network whose own default (Network Tool) is on.
+- As in AE2's screen, lite is a lasting preference and ignore missing isn't.
+- Keep-in-stock targets never use either: a target that ignored missing
+  ingredients would hold a CPU until someone noticed.
+- The items such a job starts without are added to the CPU's `waitingFor`
+  (`CraftingCPUCluster.submitJob`), so `activeItems()` lists them like
+  outputs being made, and nothing OC returns tells the two apart.
+- Such a job can wait for days, which two things allow for. A keep-in-stock
+  target doesn't count it as making its item once nothing in it has moved
+  for `CRAFT_STALL_SECONDS` (`tracking.waiting_cpus()`; the flag is kept
+  with the tracked job, so a server restart forgets it). And a kit slot is
+  held for as long as the job's CraftingStatus says it's running, not just
+  for `OUTCOME_MAX_WATCH_SECONDS`.
+- `python dev.py --old-oc` plays a game without them.
+
 **A batch is a kit pattern with any items in it.** Nothing in the kit
 path above is about multiblocks: `prepare_kit()` takes any request with
 `kit_inputs`, so a batch (`gcm/batches.py`) is the same request with the

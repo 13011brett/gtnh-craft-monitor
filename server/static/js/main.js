@@ -8,6 +8,7 @@ import {
   setupCraftDialogActions,
   setupCraftRequestActions,
 } from './craft-actions.js';
+import { setupCraftOptions } from './craft-options.js';
 import { setupCraftHistory } from './craft-history.js';
 import { setupAgentsActions } from './agents.js';
 import { setupCraftStats } from './craft-stats.js';
@@ -75,6 +76,7 @@ setupNetworkActions();
 setupStockActions();
 setupHistoryActions();
 setupCraftDialogActions();
+setupCraftOptions();
 setupCraftPlanActions();
 setupCraftRequestActions();
 

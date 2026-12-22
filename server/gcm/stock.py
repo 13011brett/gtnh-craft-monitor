@@ -14,9 +14,10 @@ quiet until it's back at or above it.
 
 A target below its keep-at-least amount asks for (refill_to - current),
 unless a craft for it is already under way: its own request still
-waiting on the game, a CPU busy making the item, or a job that finished
-making it since this scan began (the scan may not have counted that
-output). Auto-crafts only start while more than
+waiting on the game, a CPU busy making the item (unless that job is
+waiting for ingredients it was told to ignore: tracking.waiting_cpus()),
+or a job that finished making it since this scan began (the scan may not
+have counted that output). Auto-crafts only start while more than
 config.AUTOCRAFT_KEEP_IDLE_CPUS crafting CPUs are idle; when that can't
 cover every low target, the emptiest go first. A target whose request
 failed (usually missing ingredients) waits config.AUTOCRAFT_RETRY_SECONDS
@@ -26,7 +27,7 @@ import logging
 import math
 import time
 
-from gcm import charts, commands, config, icons, push, state, store, webhooks
+from gcm import charts, commands, config, icons, push, state, store, tracking, webhooks
 
 log = logging.getLogger(__name__)
 
@@ -192,6 +193,7 @@ def rules(user):
     with state.crafts_lock:
         jobs = list(state.crafts["jobs"])
     pending = pending_auto_requests()
+    stuck = tracking.waiting_cpus()
 
     def with_item(rule):
         current = sizes.get(rule["key"], 0) if scanned else None
@@ -213,7 +215,7 @@ def rules(user):
         low = row["current"] is not None and row["current"] < t["keep_at_least"]
         # Only while low: a CPU making the item for some other reason
         # isn't this target's doing.
-        cpu = busy_cpu_making(t, jobs) if low else None
+        cpu = busy_cpu_making(t, jobs, stuck) if low else None
         if t["key"] in pending:
             status = "requested"
         elif cpu:
@@ -245,9 +247,13 @@ def rules(user):
     return {"targets": targets, "alerts": alerts}
 
 
-def busy_cpu_making(target, jobs):
-    """The name of a busy CPU whose job makes the target's item, or None."""
+def busy_cpu_making(target, jobs, stuck):
+    """The name of a busy CPU whose job makes the target's item, or None.
+    One in `stuck` (tracking.waiting_cpus()) doesn't count: it could be
+    days before it makes any."""
     for job in jobs:
+        if job.get("name") in stuck:
+            continue
         output = commands.output_identity(job)
         if job.get("busy") and output and commands.same_output(output, _identity(target)):
             return job.get("name")
@@ -287,13 +293,14 @@ def _restock(sizes, names, scan_started_at):
         received_at = state.crafts["received_at"]
         poll_seconds = state.crafts["poll_seconds"]
     pending = pending_auto_requests()
+    stuck = tracking.waiting_cpus()
     just_made = store.crafts.items_ended_since(scan_started_at)
     budget = _cpu_budget(jobs, received_at, poll_seconds)
     now = time.time()
 
     for _, current, target in low:
         key = target["key"]
-        if key in pending or busy_cpu_making(target, jobs):
+        if key in pending or busy_cpu_making(target, jobs, stuck):
             continue
         if (target["mod"], target["internal"], target["damage"]) in just_made:
             continue

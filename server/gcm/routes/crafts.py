@@ -138,6 +138,8 @@ def crafts_post():
         slots = payload.get("kit_slots")
         state.crafts["kit_slots"] = slots if isinstance(slots, int) and not isinstance(slots, bool) and slots >= 0 else None
         state.crafts["kit_fluids"] = payload.get("kit_fluids") is True
+        options = payload.get("request_options")
+        state.crafts["request_options"] = options if isinstance(options, bool) else None
     # Once per process: remembers there's a craft_monitor.lua to wait
     # for after a restart, so the page says it's late rather than
     # telling the admin to connect one.
@@ -178,6 +180,7 @@ def crafts_get():
                     "age_seconds": age,
                     "stale": age is None or age > stale_after,
                     "stale_after_seconds": stale_after,
+                    "request_options": state.crafts["request_options"],
                 }
             )
     response.set_etag(etag)

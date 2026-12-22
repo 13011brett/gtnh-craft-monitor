@@ -1884,6 +1884,23 @@ body.private-locked .recipe-search-open, body.private-locked .recipe-search-edge
 .modal-amount-preview-error {
   color: var(--stale);
 }
+.craft-options {
+  margin-bottom: 12px;
+}
+.craft-options[hidden] {
+  display: none;
+}
+.craft-options-buttons {
+  margin: 0;
+}
+.craft-options-note {
+  margin: 6px 0 0;
+}
+.craft-request-options {
+  margin-left: 4px;
+  color: var(--muted);
+  font-weight: 400;
+}
 .modal-error {
   color: var(--stale);
   font-size: 12px;
@@ -3203,6 +3220,8 @@ body.oauth-page {
   border-top: 1px solid var(--border);
 }
 .kit-actions > .modal-buttons { grid-column: 2; }
+.kit-settings { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.kit-settings .craft-options { margin: 0; }
 .kit-mode { margin: 0; gap: 4px; }
 .kit-mode[hidden] { display: none; }
 .kit-mode .agent-setting { min-height: 36px; align-items: center; }

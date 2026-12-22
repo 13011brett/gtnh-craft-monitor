@@ -282,3 +282,56 @@ class TestNbtVariantRequests:
         client.post("/api/craft/request", json=valid_request_payload())
         pending = client.get("/api/craft/requests/pending", headers=api_headers).get_json()["requests"]
         assert pending[0]["variant"] is None and pending[0]["tag"] is None
+
+
+class TestRequestOptions:
+    """Ignore missing and lite crafting: passed on to the game, and what
+    it says about having them."""
+
+    def _pending(self, client, api_headers):
+        return client.get("/api/craft/requests/pending", headers=api_headers).get_json()
+
+    def test_off_unless_asked_for(self, client, api_headers):
+        login_as(client, "usr_operator", role="operator")
+        client.post("/api/craft/request", json=valid_request_payload())
+        client.post("/api/craft/request", json=valid_request_payload(ignore_missing="yes", lite=1))
+        for req in self._pending(client, api_headers)["requests"]:
+            assert req["ignore_missing"] is False and req["lite"] is False
+
+    def test_reach_the_game_and_the_request_card(self, client, api_headers):
+        login_as(client, "usr_operator", role="operator")
+        client.post("/api/craft/request", json=valid_request_payload(ignore_missing=True))
+        client.post("/api/craft/request", json=valid_request_payload(lite=True))
+        want = [(True, False), (False, True)]
+        assert [(r["ignore_missing"], r["lite"]) for r in self._pending(client, api_headers)["requests"]] == want
+        mine = client.get("/api/craft/requests").get_json()["requests"]
+        assert sorted((r["ignore_missing"], r["lite"]) for r in mine) == sorted(want)
+
+    def test_every_block_of_a_batch_gets_them(self, client, api_headers):
+        login_as(client, "usr_operator", role="operator")
+        res = client.post("/api/craft/request-batch", json={
+            "requests": [valid_request_payload(), valid_request_payload(damage=1)], "ignore_missing": True, "lite": True})
+        assert res.status_code == 200
+        requests = self._pending(client, api_headers)["requests"]
+        assert [(r["ignore_missing"], r["lite"]) for r in requests] == [(True, True)] * 2
+
+    def test_the_page_is_told_what_the_game_said(self, client, api_headers):
+        for sent, told in [({}, None), ({"request_options": True}, True), ({"request_options": False}, False),
+                           ({"request_options": "true"}, None)]:
+            client.post("/api/crafts", headers=api_headers, json={"source": "t", "jobs": [], **sent})
+            assert client.get("/api/crafts").get_json()["request_options"] is told
+
+    def test_a_craftable_item_is_offered_until_the_game_says(self, client, api_headers):
+        assert "options_probe" not in self._pending(client, api_headers)  # nothing scanned
+        with state.network_lock:
+            state.network["items"] = [
+                {"mod": "minecraft", "internal": "stone", "damage": 0, "name": "Stone", "size": 9, "isCraftable": False},
+                {"mod": "gregtech", "internal": "gt.metatool.01", "damage": 176, "name": "Huge Turbine", "size": 0,
+                 "isCraftable": True, "variant": "abc"},
+                {"mod": "gregtech", "internal": "gt.metaitem.01", "damage": 32600, "name": "Titanium Gear", "size": 0,
+                 "isCraftable": True},
+            ]
+        assert self._pending(client, api_headers)["options_probe"] == {
+            "kind": "item", "mod": "gregtech", "internal": "gt.metaitem.01", "damage": 32600}
+        client.post("/api/crafts", headers=api_headers, json={"source": "t", "jobs": [], "request_options": False})
+        assert "options_probe" not in self._pending(client, api_headers)
